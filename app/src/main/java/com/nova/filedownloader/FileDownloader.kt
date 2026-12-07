@@ -124,9 +124,17 @@ object FileDownloader {
         val output: OutputStream,
         val uriString: String,
         val displayPath: String,
-        val commit: () -> Unit,
-        val abort: () -> Unit
-    )
+        private val doCommit: () -> Unit,
+        private val doAbort: () -> Unit
+    ) {
+        fun commit() {
+            doCommit()
+        }
+
+        fun abort() {
+            doAbort()
+        }
+    }
 
     private fun open(url: String, cancelled: AtomicBoolean): HttpURLConnection {
         var current = url
