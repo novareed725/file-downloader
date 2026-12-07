@@ -152,7 +152,7 @@ object StreamExtractor {
             }
         }
 
-        val duration = if (info.duration > 0) info.duration else 0L
+        val duration: Long = if (info.duration > 0L) info.duration else 0L
         val videoPool = combined + videoOnly
         val options = mutableListOf<MediaOption>()
         val usedHeights = mutableSetOf<Int>()
