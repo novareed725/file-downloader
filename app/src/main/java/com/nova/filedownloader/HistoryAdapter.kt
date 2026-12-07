@@ -13,13 +13,15 @@ import java.util.Locale
 class HistoryAdapter(
     private var items: List<HistoryItem>,
     private val onClick: (HistoryItem) -> Unit,
-    private val onMore: (HistoryItem) -> Unit
+    private val onMore: (HistoryItem) -> Unit,
+    private val onPlay: (HistoryItem) -> Unit
 ) : RecyclerView.Adapter<HistoryAdapter.Holder>() {
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {
         val name: TextView = view.findViewById(R.id.tvName)
         val meta: TextView = view.findViewById(R.id.tvMeta)
         val more: ImageButton = view.findViewById(R.id.btnItemMore)
+        val play: ImageButton = view.findViewById(R.id.btnItemPlay)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -36,6 +38,7 @@ class HistoryAdapter(
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(item.time))
         holder.itemView.setOnClickListener { onClick(item) }
         holder.more.setOnClickListener { onMore(item) }
+        holder.play.setOnClickListener { onPlay(item) }
     }
 
     fun submit(list: List<HistoryItem>) {

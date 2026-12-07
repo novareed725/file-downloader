@@ -69,7 +69,11 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             query.setSelection(prefill.length)
         }
 
-        adapter = ResultsAdapter(items) { item -> openQuality(item) }
+        adapter = ResultsAdapter(
+            items,
+            onClick = { item -> openQuality(item) },
+            onPlay = { item -> openPreview(item) }
+        )
         resultsList.layoutManager = LinearLayoutManager(requireContext())
         resultsList.adapter = adapter
 
@@ -213,6 +217,11 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
     private fun openQuality(item: StreamExtractor.SearchItem) {
         (activity as? MainActivity)?.startExtraction(item.pageUrl)
+    }
+
+    private fun openPreview(item: StreamExtractor.SearchItem) {
+        val context = context ?: return
+        startActivity(PlayerActivity.previewIntent(context, item.pageUrl, item.title))
     }
 
     private fun showBrowse() {
@@ -419,7 +428,8 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
     private class ResultsAdapter(
         private val items: List<StreamExtractor.SearchItem>,
-        private val onClick: (StreamExtractor.SearchItem) -> Unit
+        private val onClick: (StreamExtractor.SearchItem) -> Unit,
+        private val onPlay: (StreamExtractor.SearchItem) -> Unit
     ) : RecyclerView.Adapter<ResultsAdapter.Holder>() {
 
         class Holder(view: View) : RecyclerView.ViewHolder(view) {
@@ -427,6 +437,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             val title: TextView = view.findViewById(R.id.tvResultTitle)
             val meta: TextView = view.findViewById(R.id.tvResultMeta)
             val download: View = view.findViewById(R.id.btnResultDownload)
+            val play: View = view.findViewById(R.id.btnResultPlay)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -446,6 +457,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             Thumbnails.load(item.thumbnailUrl, holder.thumb)
             holder.itemView.setOnClickListener { onClick(item) }
             holder.download.setOnClickListener { onClick(item) }
+            holder.play.setOnClickListener { onPlay(item) }
         }
 
         private fun duration(seconds: Long): String {

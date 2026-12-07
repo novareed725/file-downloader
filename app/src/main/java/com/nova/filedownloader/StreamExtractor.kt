@@ -463,6 +463,32 @@ object StreamExtractor {
         else -> "جودة عادية"
     }
 
+    /**
+     * Direct progressive stream (video with sound when possible) for the in-app
+     * preview player.
+     */
+    fun previewStream(context: Context, pageUrl: String): String {
+        ensureReady(context)
+        val request = YoutubeDLRequest(pageUrl)
+        request.addOption(
+            "-f",
+            "best[acodec!=none][vcodec!=none]/best[acodec!=none]/bestaudio/best"
+        )
+        request.addOption("-g")
+        request.addOption("--no-playlist")
+        request.addOption("--no-warnings")
+        val response = try {
+            YoutubeDL.getInstance().execute(request) { _, _, _ -> }
+        } catch (e: Exception) {
+            throw ExtractionException(shortMessage(e))
+        }
+        val url = response.out
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.firstOrNull { it.startsWith("http") }
+        return url ?: throw ExtractionException("مفيش مسار مباشر يتعرض منه الفيديو")
+    }
+
     private fun bestDirectUrl(pageUrl: String): String? {
         return try {
             val request = YoutubeDLRequest(pageUrl)

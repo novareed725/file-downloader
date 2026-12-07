@@ -167,4 +167,7 @@
     <string name="search_open_site">افتح بحث الموقع</string>
     <string name="search_site_unavailable">البحث على %1$s مش متاح جوه التطبيق من غير تسجيل دخول، فمش هعرض نتايج مش حقيقية. تقدر تفتح بحث الموقع وتجيب اللينك وتلصقه هنا.</string>
     <string name="search_duration_unknown">—</string>
+    <string name="player_preparing">بجهّز المعاينة…</string>
+    <string name="player_preview_unavailable">المعاينة مش متاحة للرابط ده</string>
+    <string name="btn_preview">معاينة</string>
 </resources>

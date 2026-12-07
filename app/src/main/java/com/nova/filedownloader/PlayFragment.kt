@@ -40,7 +40,8 @@ class PlayFragment : Fragment(R.layout.fragment_play), DownloadController.Listen
         adapter = HistoryAdapter(
             emptyList(),
             onClick = { item -> openItem(item) },
-            onMore = { item -> showItemMenu(item) }
+            onMore = { item -> showItemMenu(item) },
+            onPlay = { item -> playInApp(item) }
         )
         val list = view.findViewById<RecyclerView>(R.id.rvLibrary)
         list.layoutManager = LinearLayoutManager(requireContext())
@@ -116,8 +117,13 @@ class PlayFragment : Fragment(R.layout.fragment_play), DownloadController.Listen
             refresh()
             return
         }
+        val mime = MediaUris.mimeOf(context, uri, item.name)
+        if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+            startActivity(PlayerActivity.localIntent(context, uri, item.name))
+            return
+        }
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, MediaUris.mimeOf(context, uri, item.name))
+            setDataAndType(uri, mime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         try {
@@ -125,6 +131,17 @@ class PlayFragment : Fragment(R.layout.fragment_play), DownloadController.Listen
         } catch (e: ActivityNotFoundException) {
             (activity as? MainActivity)?.toast(getString(R.string.err_no_app))
         }
+    }
+
+    private fun playInApp(item: HistoryItem) {
+        val context = context ?: return
+        val uri = MediaUris.resolve(context, item)
+        if (uri == null) {
+            (activity as? MainActivity)?.toast(getString(R.string.err_missing))
+            refresh()
+            return
+        }
+        startActivity(PlayerActivity.localIntent(context, uri, item.name))
     }
 
     private fun showItemMenu(item: HistoryItem) {
