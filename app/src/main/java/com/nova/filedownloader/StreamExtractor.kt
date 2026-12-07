@@ -108,14 +108,11 @@ object StreamExtractor {
 
         for (format in formats) {
             if (format.url.isNullOrBlank()) continue
-            val vcodec = (format.vcodec ?: "").lowercase(Locale.US)
-            val acodec = (format.acodec ?: "").lowercase(Locale.US)
-            val hasVideo = vcodec.isNotEmpty() && vcodec != "none"
-            val hasAudio = acodec.isNotEmpty() && acodec != "none"
-            when {
-                hasVideo && hasAudio -> combined.add(format)
-                hasVideo -> videoOnly.add(format)
-                hasAudio -> audioOnly.add(format)
+            when (classify(format)) {
+                MediaKind.COMBINED -> combined.add(format)
+                MediaKind.VIDEO_ONLY -> videoOnly.add(format)
+                MediaKind.AUDIO_ONLY -> audioOnly.add(format)
+                null -> Unit
             }
         }
 
@@ -187,6 +184,39 @@ object StreamExtractor {
             defaultIndex = defaultIndexOf(trimmed)
         )
     }
+
+    /**
+     * Sorts one extracted format by its tracks. When yt-dlp does not report codecs
+     * (plain file links, e.g. archive.org), the extension and resolution decide.
+     */
+    private fun classify(format: VideoFormat): MediaKind? {
+        val vcodec = (format.vcodec ?: "").lowercase(Locale.US)
+        val acodec = (format.acodec ?: "").lowercase(Locale.US)
+        val hasVideo = vcodec.isNotEmpty() && vcodec != "none"
+        val hasAudio = acodec.isNotEmpty() && acodec != "none"
+        if (hasVideo && hasAudio) return MediaKind.COMBINED
+        if (hasVideo) return MediaKind.VIDEO_ONLY
+        if (hasAudio) return MediaKind.AUDIO_ONLY
+
+        val ext = (format.ext ?: "").lowercase(Locale.US)
+        val note = (format.formatNote ?: "").lowercase(Locale.US)
+        return when {
+            format.height > 0 || format.width > 0 -> MediaKind.COMBINED
+            ext in VIDEO_EXTENSIONS -> MediaKind.COMBINED
+            ext in AUDIO_EXTENSIONS -> MediaKind.AUDIO_ONLY
+            note.contains("audio") -> MediaKind.AUDIO_ONLY
+            note.contains("video") -> MediaKind.COMBINED
+            else -> null
+        }
+    }
+
+    private val VIDEO_EXTENSIONS = setOf(
+        "mp4", "mkv", "webm", "mov", "avi", "flv", "ts", "m4v", "3gp", "ogv", "mpg", "mpeg", "wmv"
+    )
+
+    private val AUDIO_EXTENSIONS = setOf(
+        "m4a", "mp3", "opus", "ogg", "aac", "flac", "wav", "weba", "oga"
+    )
 
     /** Highest resolution that carries video (merged files win ties). */
     private fun defaultIndexOf(options: List<MediaOption>): Int {
@@ -365,6 +395,28 @@ object StreamExtractor {
             ?.firstOrNull { it.isNotEmpty() && !it.startsWith("Traceback") }
             ?: ""
         val clean = raw.removePrefix("ERROR:").trim()
-        return if (clean.length > 200) clean.substring(0, 200) else clean
+        val friendly = friendlyError(clean)
+        return if (friendly.length > 200) friendly.substring(0, 200) else friendly
+    }
+
+    /** Turns the most common yt-dlp failures into something readable in Arabic. */
+    private fun friendlyError(message: String): String {
+        val lower = message.lowercase(Locale.US)
+        return when {
+            lower.contains("sign in to confirm") || lower.contains("not a bot") ->
+                "الموقع طلب تسجيل دخول للتحقق إنك مش بوت. جرّب تاني بعد شوية أو من شبكة تانية"
+            lower.contains("private video") || lower.contains("this video is private") ->
+                "المحتوى ده خاص مش متاح للتحميل"
+            lower.contains("video unavailable") || lower.contains("not available") ->
+                "المحتوى مش متاح من الرابط ده"
+            lower.contains("unsupported url") ->
+                "الموقع ده مش مدعوم للاستخراج"
+            lower.contains("requested format is not available") ->
+                "الصيغة المطلوبة مش متاحة"
+            lower.contains("timed out") || lower.contains("timeout") ->
+                "انتهت مهلة الاتصال بالسيرفر"
+            message.isBlank() -> "فشل الاستخراج من الرابط ده"
+            else -> message
+        }
     }
 }
