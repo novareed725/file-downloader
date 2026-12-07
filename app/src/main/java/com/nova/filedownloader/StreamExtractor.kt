@@ -53,7 +53,20 @@ object StreamExtractor {
     @Volatile
     private var currentProcessId: String? = null
 
-    private const val MAX_OPTIONS = 14
+    private const val MAX_OPTIONS = 6
+
+    /** Heights offered for video, highest first. Edit this list to change the menu. */
+    private val QUALITY_STEPS = listOf(1080, 720, 480)
+
+    private data class CachedResult(val result: ExtractResult, val at: Long)
+
+    private val cache = object : LinkedHashMap<String, CachedResult>(8, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, CachedResult>?
+        ): Boolean = size > 8
+    }
+
+    private const val CACHE_TTL_MS = 5 * 60 * 1000L
 
     private fun ensureReady(context: Context) {
         if (ready) return
@@ -67,12 +80,30 @@ object StreamExtractor {
                     "محرك الاستخراج مش قادر يشتغل على الجهاز: " + shortMessage(e)
                 )
             }
+        }
+    }
+
+    /** ffmpeg is only needed for merging, so it loads on the first merge, not on every extraction. */
+    private fun ensureFfmpeg(context: Context) {
+        ensureReady(context)
+        if (ffmpegReady) return
+        synchronized(initLock) {
+            if (ffmpegReady) return
             try {
                 FFmpeg.getInstance().init(context.applicationContext)
                 ffmpegReady = true
             } catch (e: Exception) {
                 ffmpegReady = false
             }
+        }
+    }
+
+    /** Called at app start so the engine is already unpacked when the first link arrives. */
+    fun warmUp(context: Context) {
+        try {
+            ensureReady(context)
+        } catch (e: Exception) {
+            // retried on the first real extraction
         }
     }
 
@@ -90,10 +121,16 @@ object StreamExtractor {
     fun listOptions(context: Context, pageUrl: String): ExtractResult {
         ensureReady(context)
 
+        synchronized(cache) { cache[pageUrl] }?.let { cached ->
+            if (System.currentTimeMillis() - cached.at < CACHE_TTL_MS) return cached.result
+        }
+
         val info: VideoInfo = try {
             val request = YoutubeDLRequest(pageUrl)
             request.addOption("--no-playlist")
             request.addOption("--no-warnings")
+            request.addOption("--socket-timeout", "10")
+            request.addOption("--retries", "1")
             YoutubeDL.getInstance().getInfo(request)
         } catch (e: Exception) {
             throw ExtractionException(shortMessage(e))
@@ -116,37 +153,25 @@ object StreamExtractor {
             }
         }
 
+        val videoPool = combined + videoOnly
         val options = mutableListOf<MediaOption>()
+        val usedHeights = mutableSetOf<Int>()
 
-        // merged files first: one entry per resolution
-        for (format in dedupeByHeight(combined)) {
-            options.add(
-                toOption(
-                    format,
-                    MediaKind.COMBINED,
-                    "فيديو + صوت — " + qualityName(format.height) + " (" + extOf(format, "mp4") + ")"
-                )
-            )
+        // best available first, then one entry per height in QUALITY_STEPS
+        addVideoOption(options, usedHeights, bestAtHeight(videoPool, null))
+        for (height in QUALITY_STEPS) {
+            addVideoOption(options, usedHeights, bestAtHeight(videoPool, height))
         }
-        // video-only streams: offered with automatic audio merge
-        for (format in dedupeByHeight(videoOnly)) {
+
+        // one audio-only entry: the best one
+        val bestAudio = dedupeAudio(audioOnly).maxByOrNull { scoreOf(it) }
+        if (bestAudio != null) {
+            val rate = if (bestAudio.abr > 0) " ~" + bestAudio.abr + "kbps" else ""
             options.add(
                 toOption(
-                    format,
-                    MediaKind.VIDEO_ONLY,
-                    "فيديو فقط — " + qualityName(format.height) + " (" + extOf(format, "mp4") + ")" +
-                        " · الصوت هيتدمج تلقائيًا"
-                )
-            )
-        }
-        // audio-only streams: keep the best couple
-        for (format in dedupeAudio(audioOnly).take(2)) {
-            val rate = if (format.abr > 0) " ~" + format.abr + "kbps" else ""
-            options.add(
-                toOption(
-                    format,
+                    bestAudio,
                     MediaKind.AUDIO_ONLY,
-                    "صوت فقط — " + extOf(format, "m4a") + rate
+                    "صوت فقط — " + extOf(bestAudio, "m4a") + rate
                 )
             )
         }
@@ -156,7 +181,7 @@ object StreamExtractor {
             if (direct.isNullOrBlank()) {
                 throw ExtractionException("مفيش تدفق مباشر متاح من الرابط ده")
             }
-            return ExtractResult(
+            val single = ExtractResult(
                 title = title,
                 pageUrl = pageUrl,
                 options = listOf(
@@ -174,15 +199,50 @@ object StreamExtractor {
                 ),
                 defaultIndex = 0
             )
+            synchronized(cache) {
+                cache[pageUrl] = CachedResult(single, System.currentTimeMillis())
+            }
+            return single
         }
 
         val trimmed = options.take(MAX_OPTIONS)
-        return ExtractResult(
+        val result = ExtractResult(
             title = title,
             pageUrl = pageUrl,
             options = trimmed,
             defaultIndex = defaultIndexOf(trimmed)
         )
+        synchronized(cache) {
+            cache[pageUrl] = CachedResult(result, System.currentTimeMillis())
+        }
+        return result
+    }
+
+    /** One entry per height; a single file with sound wins over a stream that needs merging. */
+    private fun bestAtHeight(pool: List<VideoFormat>, height: Int?): VideoFormat? {
+        val candidates = if (height == null) pool else pool.filter { it.height == height }
+        return candidates.maxByOrNull { format ->
+            val combinedBonus = if (classify(format) == MediaKind.COMBINED) 5_000_000_000L else 0L
+            scoreOf(format) + combinedBonus
+        }
+    }
+
+    private fun addVideoOption(
+        options: MutableList<MediaOption>,
+        usedHeights: MutableSet<Int>,
+        format: VideoFormat?
+    ) {
+        if (format == null) return
+        val kind = classify(format) ?: return
+        val height = format.height
+        if (height > 0 && !usedHeights.add(height)) return
+        val label = if (kind == MediaKind.COMBINED) {
+            "فيديو + صوت — " + qualityName(height) + " (" + extOf(format, "mp4") + ")"
+        } else {
+            "فيديو فقط — " + qualityName(height) + " (" + extOf(format, "mp4") + ")" +
+                " · الصوت هيتدمج تلقائيًا"
+        }
+        options.add(toOption(format, kind, label))
     }
 
     /**
@@ -331,7 +391,7 @@ object StreamExtractor {
         cancelled: AtomicBoolean,
         onProgress: (Float, Long) -> Unit
     ): File {
-        ensureReady(context)
+        ensureFfmpeg(context)
         if (!ffmpegReady) {
             throw ExtractionException("أداة الدمج (ffmpeg) مش اشتغلت على الجهاز، فمش هقدر أدمج الصوت مع الفيديو")
         }

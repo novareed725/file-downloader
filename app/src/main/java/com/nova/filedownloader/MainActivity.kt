@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +25,7 @@ class MainActivity : AppCompatActivity(), DownloadController.Listener {
     private var pendingAction: (() -> Unit)? = null
     private var extractJob: Job? = null
     private var progressDialog: AlertDialog? = null
+    private var ticker: Handler? = null
 
     private val storagePermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -60,6 +63,11 @@ class MainActivity : AppCompatActivity(), DownloadController.Listener {
         })
 
         askNotificationPermission()
+
+        // warm the extraction engine in the background so the first link is fast
+        Thread {
+            StreamExtractor.warmUp(applicationContext)
+        }.start()
     }
 
     override fun onStart() {
@@ -143,9 +151,22 @@ class MainActivity : AppCompatActivity(), DownloadController.Listener {
         }
         progressDialog?.dismiss()
         progressDialog = AlertDialog.Builder(this)
-            .setMessage(R.string.status_extracting)
+            .setMessage(getString(R.string.status_extracting))
             .setCancelable(false)
             .show()
+
+        val started = System.currentTimeMillis()
+        val handler = Handler(Looper.getMainLooper())
+        ticker = handler
+        handler.postDelayed(object : Runnable {
+            override fun run() {
+                val seconds = ((System.currentTimeMillis() - started) / 1000L).toInt()
+                progressDialog?.setMessage(
+                    getString(R.string.status_extracting) + " (" + seconds + " ث)"
+                )
+                if (ticker === handler) handler.postDelayed(this, 1000L)
+            }
+        }, 1000L)
 
         extractJob = lifecycleScope.launch {
             try {
@@ -172,6 +193,8 @@ class MainActivity : AppCompatActivity(), DownloadController.Listener {
     }
 
     private fun dismissProgressDialog() {
+        ticker?.removeCallbacksAndMessages(null)
+        ticker = null
         try {
             progressDialog?.dismiss()
         } catch (e: Exception) {
