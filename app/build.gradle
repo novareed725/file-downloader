@@ -11,8 +11,8 @@ android {
         applicationId "com.nova.filedownloader"
         minSdk 24
         targetSdk 34
-        versionCode 5
-        versionName "1.4.0"
+        versionCode 6
+        versionName "1.5.0"
 
         ndk {
             // yt-dlp + python ship as native libs; ship the 64-bit ARM build only

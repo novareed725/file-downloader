@@ -154,4 +154,17 @@
     <string name="status_saving">بيتحفظ…</string>
     <string name="status_saved">اتحفظ في Download/FileDownloader</string>
     <string name="status_save_failed">مش قادر أحفظ الملف</string>
+    <string name="search_tab_all">الكل</string>
+    <string name="search_tab_google">Google</string>
+    <string name="search_tab_tiktok">TikTok</string>
+    <string name="search_tab_facebook">Facebook</string>
+    <string name="search_tab_instagram">Instagram</string>
+    <string name="search_status_loading">بيدور…</string>
+    <string name="search_results_source">النتايج من يوتيوب</string>
+    <string name="search_no_results">مفيش نتايج للكلمة دي</string>
+    <string name="search_error">البحث مش راضي يشتغل دلوقتي</string>
+    <string name="search_more">مزيد من النتايج</string>
+    <string name="search_open_site">افتح بحث الموقع</string>
+    <string name="search_site_unavailable">البحث على %1$s مش متاح جوه التطبيق من غير تسجيل دخول، فمش هعرض نتايج مش حقيقية. تقدر تفتح بحث الموقع وتجيب اللينك وتلصقه هنا.</string>
+    <string name="search_duration_unknown">—</string>
 </resources>

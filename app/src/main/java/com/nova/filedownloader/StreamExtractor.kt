@@ -115,6 +115,78 @@ object StreamExtractor {
         }
     }
 
+    // ---------- keyword search ----------
+
+    data class SearchItem(
+        val id: String,
+        val title: String,
+        val durationSeconds: Long,
+        val uploader: String,
+        val pageUrl: String,
+        val thumbnailUrl: String
+    )
+
+    /**
+     * Keyword search through yt-dlp (ytsearch). YouTube is the only site with a
+     * reliable search that needs no sign-in, so that is what this returns.
+     */
+    fun search(context: Context, query: String, count: Int): List<SearchItem> {
+        ensureReady(context)
+        val clean = query.trim()
+        if (clean.isEmpty()) return emptyList()
+        val request = YoutubeDLRequest("ytsearch" + count.coerceIn(1, 40) + ":" + clean)
+        request.addOption("--flat-playlist")
+        request.addOption("--skip-download")
+        request.addOption("--no-warnings")
+        request.addOption("--ignore-errors")
+        request.addOption(
+            "--print",
+            "%(id)s|::|%(title)s|::|%(duration)s|::|%(uploader)s|::|%(webpage_url)s"
+        )
+        val response = try {
+            YoutubeDL.getInstance().execute(request) { _, _, _ -> }
+        } catch (e: Exception) {
+            throw ExtractionException(searchMessage(e))
+        }
+        val items = mutableListOf<SearchItem>()
+        response.out?.lineSequence()?.forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty() || !line.contains("|::|")) return@forEach
+            val parts = line.split("|::|")
+            if (parts.size < 5) return@forEach
+            val id = parts[0].trim()
+            if (id.isEmpty() || id == "NA") return@forEach
+            val title = parts[1].trim()
+            val duration = parts[2].trim().toDoubleOrNull()?.toLong() ?: 0L
+            val uploader = parts[3].trim().let { if (it == "NA") "" else it }
+            val pageUrl = parts[4].trim().let {
+                if (it.startsWith("http")) it else "https://www.youtube.com/watch?v=" + id
+            }
+            items.add(
+                SearchItem(
+                    id = id,
+                    title = title,
+                    durationSeconds = duration,
+                    uploader = uploader,
+                    pageUrl = pageUrl,
+                    thumbnailUrl = "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg"
+                )
+            )
+        }
+        return items
+    }
+
+    private fun searchMessage(e: Exception): String {
+        val raw = shortMessage(e)
+        val lower = raw.lowercase(Locale.US)
+        return when {
+            lower.contains("sign in") || lower.contains("bot") ->
+                "يوتيوب طلب تأكيد إنك مش بوت، فالبحث مش راضي يرجع نتايج. جرّب تاني بعد شوية"
+            lower.isBlank() -> "البحث مش راضي يشتغل دلوقتي"
+            else -> raw
+        }
+    }
+
     // ---------- listing ----------
 
     fun listOptions(context: Context, pageUrl: String): ExtractResult {
