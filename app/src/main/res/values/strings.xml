@@ -140,4 +140,5 @@
     <string name="qs_video_best">أعلى دقة (%1$s)</string>
     <string name="qs_merge_note">الصوت هيتدمج تلقائيًا</string>
     <string name="qs_no_size">الحجم غير معروف</string>
+    <string name="qs_audio_note">هيتحفظ بصيغة %1$s</string>
 </resources>

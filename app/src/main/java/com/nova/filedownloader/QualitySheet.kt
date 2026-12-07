@@ -134,9 +134,16 @@ class QualitySheet(
         row.findViewById<ImageView>(R.id.imgQIcon)
             .setImageResource(if (option.hasVideo) R.drawable.ic_play_box else R.drawable.ic_music)
         val note = row.findViewById<TextView>(R.id.tvQNote)
-        if (option.needsMerge) {
-            note.visibility = View.VISIBLE
-            note.text = activity.getString(R.string.qs_merge_note)
+        when {
+            option.needsMerge -> {
+                note.visibility = View.VISIBLE
+                note.text = activity.getString(R.string.qs_merge_note)
+            }
+            !option.hasVideo && !option.ext.equals("mp3", ignoreCase = true) -> {
+                // the audio stream keeps its own container, so say which one
+                note.visibility = View.VISIBLE
+                note.text = activity.getString(R.string.qs_audio_note, option.ext)
+            }
         }
         row.findViewById<ImageView>(R.id.imgQRadio).setImageResource(
             if (option === selected) R.drawable.ic_radio_on else R.drawable.ic_radio_off
