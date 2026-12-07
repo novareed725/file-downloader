@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">File Downloader</string>
+    <string name="url_hint">الرابط (http أو https)</string>
+    <string name="btn_download">تحميل</string>
+    <string name="btn_cancel">إلغاء</string>
+    <string name="btn_paste">لصق</string>
+    <string name="status_idle">حط رابط الملف وابدأ التحميل</string>
+    <string name="status_starting">بيبدأ التحميل…</string>
+    <string name="status_cancelling">بيلغي التحميل…</string>
+    <string name="status_progress">جاري التحميل… %1$d٪ (%2$s من %3$s)</string>
+    <string name="status_progress_unknown">جاري التحميل… %1$s</string>
+    <string name="status_done">تم التحميل: %1$s</string>
+    <string name="status_error">خطأ: %1$s</string>
+    <string name="err_empty">اكتب الرابط الأول</string>
+    <string name="err_bad_url">الرابط غير صالح. لازم يبدأ بـ http:// أو https://</string>
+    <string name="err_busy">فيه تحميل شغال بالفعل</string>
+    <string name="err_permission">محتاج صلاحية التخزين عشان أحفظ في مجلد التنزيلات</string>
+    <string name="err_clipboard">مفيش نص في الحافظة</string>
+    <string name="err_generic">حصل خطأ غير متوقع</string>
+    <string name="err_missing">الملف مش موجود</string>
+    <string name="err_no_app">مفيش تطبيق على الجهاز يفتح النوع ده من الملفات</string>
+    <string name="history_title">الملفات المحمّلة</string>
+    <string name="history_empty">مفيش ملفات لسه</string>
+    <string name="copied_path">اتنسخ المسار</string>
+</resources>
