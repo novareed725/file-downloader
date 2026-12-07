@@ -205,19 +205,8 @@ class MainActivity : AppCompatActivity(), DownloadController.Listener {
 
     private fun showOptionsDialog(result: ExtractResult) {
         if (isFinishing || isDestroyed) return
-        val labels = result.options.map { it.label }.toTypedArray()
-        val title = result.title.ifBlank { getString(R.string.app_name) }
-        var choice = result.defaultIndex.coerceIn(0, result.options.size - 1)
-
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setSingleChoiceItems(labels, choice) { _, which -> choice = which }
-            .setPositiveButton(R.string.btn_download) { _, _ ->
-                val option = result.options[choice.coerceIn(0, result.options.size - 1)]
-                startOption(result, option)
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
+        if (result.options.isEmpty()) return
+        QualitySheet(this, result).show()
     }
 
     // ---------- helpers ----------

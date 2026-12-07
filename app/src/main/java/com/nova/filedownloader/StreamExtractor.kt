@@ -21,7 +21,8 @@ data class MediaOption(
     val height: Int,
     val audioBitrate: Int,
     val sizeBytes: Long,
-    val headers: Map<String, String>
+    val headers: Map<String, String>,
+    val estimated: Boolean = false
 ) {
     val hasVideo: Boolean get() = kind != MediaKind.AUDIO_ONLY
     val needsMerge: Boolean get() = kind == MediaKind.VIDEO_ONLY
@@ -31,7 +32,8 @@ data class ExtractResult(
     val title: String,
     val pageUrl: String,
     val options: List<MediaOption>,
-    val defaultIndex: Int
+    val defaultIndex: Int,
+    val durationSeconds: Long = 0L
 )
 
 class ExtractionException(message: String) : Exception(message)
@@ -53,10 +55,7 @@ object StreamExtractor {
     @Volatile
     private var currentProcessId: String? = null
 
-    private const val MAX_OPTIONS = 6
-
-    /** Heights offered for video, highest first. Edit this list to change the menu. */
-    private val QUALITY_STEPS = listOf(1080, 720, 480)
+    private const val MAX_OPTIONS = 40
 
     private data class CachedResult(val result: ExtractResult, val at: Long)
 
@@ -153,27 +152,40 @@ object StreamExtractor {
             }
         }
 
+        val duration = if (info.duration > 0) info.duration else 0L
         val videoPool = combined + videoOnly
         val options = mutableListOf<MediaOption>()
         val usedHeights = mutableSetOf<Int>()
 
-        // best available first, then one entry per height in QUALITY_STEPS
-        addVideoOption(options, usedHeights, bestAtHeight(videoPool, null))
-        for (height in QUALITY_STEPS) {
-            addVideoOption(options, usedHeights, bestAtHeight(videoPool, height))
+        // one entry per resolution, highest first; a single file with sound wins ties
+        for (format in dedupeByHeight(videoPool)) {
+            addVideoOption(options, usedHeights, format, duration)
         }
 
-        // one audio-only entry: the best one
-        val bestAudio = dedupeAudio(audioOnly).maxByOrNull { scoreOf(it) }
-        if (bestAudio != null) {
-            val rate = if (bestAudio.abr > 0) " ~" + bestAudio.abr + "kbps" else ""
+        // every usable audio stream (the picker shows the best two up front)
+        val audioPool = dedupeAudio(audioOnly)
+            .sortedByDescending { if (it.abr > 0) it.abr else it.tbr }
+        for (format in audioPool.take(4)) {
+            val rate = if (format.abr > 0) " ~" + format.abr + "kbps" else ""
             options.add(
                 toOption(
-                    bestAudio,
+                    format,
                     MediaKind.AUDIO_ONLY,
-                    "صوت فقط — " + extOf(bestAudio, "m4a") + rate
+                    "صوت فقط — " + extOf(format, "m4a") + rate,
+                    duration
                 )
             )
+        }
+
+        // a merged file also carries the audio track, so add its size in
+        val bestAudioBytes = audioPool.maxByOrNull { scoreOf(it) }?.let { estimateBytes(it, duration) } ?: 0L
+        if (bestAudioBytes > 0L) {
+            for (index in options.indices) {
+                val option = options[index]
+                if (option.kind == MediaKind.VIDEO_ONLY && option.sizeBytes > 0L) {
+                    options[index] = option.copy(sizeBytes = option.sizeBytes + bestAudioBytes)
+                }
+            }
         }
 
         if (options.isEmpty()) {
@@ -210,7 +222,8 @@ object StreamExtractor {
             title = title,
             pageUrl = pageUrl,
             options = trimmed,
-            defaultIndex = defaultIndexOf(trimmed)
+            defaultIndex = defaultIndexOf(trimmed),
+            durationSeconds = duration
         )
         synchronized(cache) {
             cache[pageUrl] = CachedResult(result, System.currentTimeMillis())
@@ -230,7 +243,8 @@ object StreamExtractor {
     private fun addVideoOption(
         options: MutableList<MediaOption>,
         usedHeights: MutableSet<Int>,
-        format: VideoFormat?
+        format: VideoFormat?,
+        durationSeconds: Long
     ) {
         if (format == null) return
         val kind = classify(format) ?: return
@@ -242,7 +256,16 @@ object StreamExtractor {
             "فيديو فقط — " + qualityName(height) + " (" + extOf(format, "mp4") + ")" +
                 " · الصوت هيتدمج تلقائيًا"
         }
-        options.add(toOption(format, kind, label))
+        options.add(toOption(format, kind, label, durationSeconds))
+    }
+
+    /** Real file size when yt-dlp reports one, otherwise bitrate x duration. */
+    private fun estimateBytes(format: VideoFormat, durationSeconds: Long): Long {
+        val reported = if (format.fileSize > 0) format.fileSize else format.fileSizeApproximate
+        if (reported > 0) return reported
+        val rateKbps = if (format.tbr > 0) format.tbr else format.abr
+        if (rateKbps <= 0 || durationSeconds <= 0) return 0L
+        return (rateKbps * 1000.0 / 8.0 * durationSeconds).toLong()
     }
 
     /**
@@ -329,8 +352,15 @@ object StreamExtractor {
         return mp4Bonus + bitrate.toLong() * 1000L + (size / 1024L)
     }
 
-    private fun toOption(format: VideoFormat, kind: MediaKind, label: String): MediaOption {
-        val size = if (format.fileSize > 0) format.fileSize else format.fileSizeApproximate
+    private fun toOption(
+        format: VideoFormat,
+        kind: MediaKind,
+        label: String,
+        durationSeconds: Long = 0L
+    ): MediaOption {
+        val reported = if (format.fileSize > 0) format.fileSize else format.fileSizeApproximate
+        val size = estimateBytes(format, durationSeconds)
+        val estimated = reported <= 0 && size > 0
         return MediaOption(
             label = label,
             kind = kind,
@@ -340,7 +370,8 @@ object StreamExtractor {
             height = format.height,
             audioBitrate = format.abr,
             sizeBytes = size,
-            headers = format.httpHeaders ?: emptyMap()
+            headers = format.httpHeaders ?: emptyMap(),
+            estimated = estimated
         )
     }
 

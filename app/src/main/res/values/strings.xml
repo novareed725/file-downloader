@@ -126,4 +126,18 @@
     <string name="err_page_not_file">الرابط ده مش ملف مباشر ومفيش وسائط قابلة للاستخراج</string>
     <string name="row_copy_path">نسخ المسار</string>
     <string name="site_more">المزيد من المواقع</string>
+    <string name="qs_title">تنزيل الفيديو بصيغة</string>
+    <string name="qs_group_music">الموسيقى</string>
+    <string name="qs_group_video">فيديو</string>
+    <string name="qs_group_all">كل التنسيقات</string>
+    <string name="qs_more">المزيد من التنسيقات</string>
+    <string name="qs_less">عرض أقل من التنسيقات</string>
+    <string name="qs_all">الكل</string>
+    <string name="qs_audio_fast">سريع</string>
+    <string name="qs_audio_mp3">تنزيل MP3 الكلاسيكي</string>
+    <string name="qs_video_fast">سريع (%1$s)</string>
+    <string name="qs_video_hd">جودة عالية (%1$s)</string>
+    <string name="qs_video_best">أعلى دقة (%1$s)</string>
+    <string name="qs_merge_note">الصوت هيتدمج تلقائيًا</string>
+    <string name="qs_no_size">الحجم غير معروف</string>
 </resources>
