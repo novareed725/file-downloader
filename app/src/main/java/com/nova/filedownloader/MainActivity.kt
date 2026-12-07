@@ -47,22 +47,19 @@ class MainActivity : AppCompatActivity() {
 
     private var job: Job? = null
     private var extractJob: Job? = null
+    private var mergeJob: Job? = null
     private var cancelled = AtomicBoolean(false)
-    private var pendingUrl: String? = null
-    private var pendingName: String? = null
+    private var pendingAction: (() -> Unit)? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val url = pendingUrl
-            val name = pendingName
-            pendingUrl = null
-            pendingName = null
-            if (url == null) return@registerForActivityResult
-            if (granted) {
-                beginDownload(url, name)
-            } else {
+            val action = pendingAction
+            pendingAction = null
+            if (!granted) {
                 setStatus(getString(R.string.err_permission), true)
+                return@registerForActivityResult
             }
+            action?.invoke()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,10 +87,7 @@ class MainActivity : AppCompatActivity() {
 
         btnDownload.setOnClickListener { onDownloadClicked() }
         btnExtract.setOnClickListener { onExtractClicked() }
-        btnCancel.setOnClickListener {
-            cancelled.set(true)
-            setStatus(getString(R.string.status_cancelling), false)
-        }
+        btnCancel.setOnClickListener { cancelCurrentWork() }
         btnPaste.setOnClickListener { pasteFromClipboard() }
 
         refreshHistory()
@@ -121,22 +115,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startFlow(url: String, preferredName: String?) {
-        if (job?.isActive == true) {
+        if (isBusy()) {
             setStatus(getString(R.string.err_busy), true)
             return
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            pendingUrl = url
-            pendingName = preferredName
-            permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            return
-        }
-        beginDownload(url, preferredName)
+        runWithStorage { beginDownload(url, preferredName) }
     }
 
     private fun beginDownload(url: String, preferredName: String?) {
@@ -161,16 +144,7 @@ class MainActivity : AppCompatActivity() {
                 progress.visibility = View.GONE
                 setBusy(false)
                 setStatus(getString(R.string.status_done, result.name), false)
-                store.add(
-                    HistoryItem(
-                        result.name,
-                        result.uriString,
-                        result.displayPath,
-                        result.size,
-                        System.currentTimeMillis()
-                    )
-                )
-                refreshHistory()
+                saveHistory(result)
             } catch (e: HtmlPageException) {
                 progress.visibility = View.GONE
                 setBusy(false)
@@ -179,8 +153,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 progress.visibility = View.GONE
                 setBusy(false)
-                val message = e.message ?: getString(R.string.err_generic)
-                setStatus(getString(R.string.status_error, message), true)
+                setStatus(getString(R.string.status_error, e.message ?: getString(R.string.err_generic)), true)
             }
         }
     }
@@ -236,8 +209,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 progress.visibility = View.GONE
                 setBusy(false)
-                val message = e.message ?: getString(R.string.err_extract_failed)
-                setStatus(getString(R.string.status_error, message), true)
+                setStatus(getString(R.string.status_error, e.message ?: getString(R.string.err_extract_failed)), true)
             }
         }
     }
@@ -245,25 +217,140 @@ class MainActivity : AppCompatActivity() {
     private fun showOptionsDialog(result: ExtractResult) {
         val labels = result.options.map { it.label }.toTypedArray()
         val title = result.title.ifBlank { getString(R.string.app_name) }
+        var choice = result.defaultIndex.coerceIn(0, result.options.size - 1)
+
         AlertDialog.Builder(this)
             .setTitle(title)
-            .setItems(labels) { _, which ->
-                val option = result.options[which]
-                startFlow(option.url, buildMediaName(result.title, option))
+            .setSingleChoiceItems(labels, choice) { _, which -> choice = which }
+            .setPositiveButton(R.string.btn_download) { _, _ ->
+                val option = result.options[choice.coerceIn(0, result.options.size - 1)]
+                startMediaDownload(result, option)
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
     }
 
+    private fun startMediaDownload(result: ExtractResult, option: MediaOption) {
+        if (isBusy()) {
+            setStatus(getString(R.string.err_busy), true)
+            return
+        }
+        if (option.needsMerge) {
+            runWithStorage { beginMergeDownload(result, option) }
+        } else if (option.url.isBlank()) {
+            setStatus(getString(R.string.err_no_streams), true)
+        } else {
+            runWithStorage { beginDownload(option.url, buildMediaName(result.title, option)) }
+        }
+    }
+
+    private fun beginMergeDownload(result: ExtractResult, option: MediaOption) {
+        cancelled = AtomicBoolean(false)
+        setBusy(true)
+        progress.visibility = View.VISIBLE
+        progress.progress = 0
+        progress.isIndeterminate = true
+        setStatus(getString(R.string.status_merging), false)
+
+        mergeJob = lifecycleScope.launch {
+            var produced: File? = null
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    StreamExtractor.downloadMerged(
+                        this@MainActivity,
+                        result.pageUrl,
+                        option.formatId,
+                        cancelled
+                    ) { percent, eta ->
+                        runOnUiThread { showMergeProgress(percent, eta) }
+                    }
+                }
+                produced = file
+                val name = buildMediaName(result.title, option)
+                val imported = withContext(Dispatchers.IO) {
+                    FileDownloader.importFile(
+                        this@MainActivity,
+                        file,
+                        name,
+                        "video/mp4",
+                        cancelled
+                    ) { done, total ->
+                        runOnUiThread { showProgress(done, total) }
+                    }
+                }
+                progress.visibility = View.GONE
+                setBusy(false)
+                setStatus(getString(R.string.status_done, imported.name), false)
+                saveHistory(imported)
+            } catch (e: Exception) {
+                progress.visibility = View.GONE
+                setBusy(false)
+                setStatus(getString(R.string.status_error, e.message ?: getString(R.string.err_generic)), true)
+            } finally {
+                val temp = produced
+                if (temp != null) {
+                    withContext(Dispatchers.IO) {
+                        val parent = temp.parentFile
+                        temp.delete()
+                        if (parent != null && parent.name.startsWith("tmp_")) parent.deleteRecursively()
+                    }
+                }
+            }
+        }
+    }
+
     private fun buildMediaName(title: String, option: MediaOption): String {
         val base = title.ifBlank { "media" }.trim()
         val quality = when {
-            option.audioOnly -> " [صوت]"
+            option.kind == MediaKind.AUDIO_ONLY -> " [صوت]"
             option.height > 0 -> " [" + option.height + "p]"
             else -> ""
         }
-        val extension = option.ext.ifBlank { if (option.audioOnly) "m4a" else "mp4" }
+        val extension = when {
+            option.needsMerge -> "mp4"
+            option.ext.isNotBlank() -> option.ext
+            option.kind == MediaKind.AUDIO_ONLY -> "m4a"
+            else -> "mp4"
+        }
         return base + quality + "." + extension
+    }
+
+    // ---------- work state ----------
+
+    private fun isBusy(): Boolean =
+        job?.isActive == true || extractJob?.isActive == true || mergeJob?.isActive == true
+
+    private fun cancelCurrentWork() {
+        cancelled.set(true)
+        StreamExtractor.cancelCurrent()
+        setStatus(getString(R.string.status_cancelling), false)
+    }
+
+    private fun runWithStorage(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingAction = action
+            permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
+        action()
+    }
+
+    private fun saveHistory(result: DownloadResult) {
+        store.add(
+            HistoryItem(
+                result.name,
+                result.uriString,
+                result.displayPath,
+                result.size,
+                System.currentTimeMillis()
+            )
+        )
+        refreshHistory()
     }
 
     // ---------- status / progress ----------
@@ -285,6 +372,15 @@ class MainActivity : AppCompatActivity() {
             tvStatus.text = getString(R.string.status_progress_unknown, formatSize(done))
             tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
         }
+    }
+
+    private fun showMergeProgress(percent: Float, etaSeconds: Long) {
+        val value = percent.toInt().coerceIn(0, 100)
+        progress.isIndeterminate = value <= 0
+        if (value > 0) progress.progress = value
+        val etaText = if (etaSeconds > 0) getString(R.string.eta_suffix, etaSeconds) else ""
+        tvStatus.text = getString(R.string.status_merging_progress, value, etaText)
+        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
     }
 
     private fun setStatus(text: String, isError: Boolean) {

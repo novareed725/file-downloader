@@ -33,4 +33,8 @@
     <string name="err_no_streams">مفيش تدفقات وسائط لقيتها في الصفحة دي</string>
     <string name="err_extract_failed">مش قادر أستخرج من الرابط ده</string>
     <string name="err_extracting_busy">فيه استخراج شغال بالفعل</string>
+    <string name="status_merging">بينزّل ويدمج الصوت مع الفيديو…</string>
+    <string name="status_merging_progress">بينزّل ويدمج… %1$d٪%2$s</string>
+    <string name="eta_suffix"> (باقي ~%1$d ث)</string>
+    <string name="err_merge_unavailable">أداة الدمج مش متاحة على الجهاز</string>
 </resources>

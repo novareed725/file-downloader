@@ -1,30 +1,44 @@
 package com.nova.filedownloader
 
 import android.content.Context
+import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.mapper.VideoFormat
 import com.yausername.youtubedl_android.mapper.VideoInfo
+import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+enum class MediaKind { COMBINED, VIDEO_ONLY, AUDIO_ONLY }
 
 data class MediaOption(
     val label: String,
+    val kind: MediaKind,
+    val formatId: String,
     val url: String,
     val ext: String,
     val height: Int,
+    val audioBitrate: Int,
     val sizeBytes: Long,
-    val audioOnly: Boolean,
     val headers: Map<String, String>
-)
+) {
+    val hasVideo: Boolean get() = kind != MediaKind.AUDIO_ONLY
+    val needsMerge: Boolean get() = kind == MediaKind.VIDEO_ONLY
+}
 
-data class ExtractResult(val title: String, val options: List<MediaOption>)
+data class ExtractResult(
+    val title: String,
+    val pageUrl: String,
+    val options: List<MediaOption>,
+    val defaultIndex: Int
+)
 
 class ExtractionException(message: String) : Exception(message)
 
 /**
- * Media stream extraction for public pages, backed by yt-dlp (youtubedl-android).
- * It only resolves public, non-DRM streams and hands the direct link to the
- * normal download engine, so progress, cancellation and saving stay in one place.
+ * Media stream extraction for public pages, backed by yt-dlp (youtubedl-android)
+ * plus its bundled ffmpeg for merging separate video/audio streams.
  */
 object StreamExtractor {
 
@@ -32,6 +46,14 @@ object StreamExtractor {
 
     @Volatile
     private var ready = false
+
+    @Volatile
+    private var ffmpegReady = false
+
+    @Volatile
+    private var currentProcessId: String? = null
+
+    private const val MAX_OPTIONS = 14
 
     private fun ensureReady(context: Context) {
         if (ready) return
@@ -45,8 +67,25 @@ object StreamExtractor {
                     "محرك الاستخراج مش قادر يشتغل على الجهاز: " + shortMessage(e)
                 )
             }
+            try {
+                FFmpeg.getInstance().init(context.applicationContext)
+                ffmpegReady = true
+            } catch (e: Exception) {
+                ffmpegReady = false
+            }
         }
     }
+
+    fun cancelCurrent() {
+        val id = currentProcessId ?: return
+        try {
+            YoutubeDL.getInstance().destroyProcessById(id)
+        } catch (e: Exception) {
+            // nothing to cancel
+        }
+    }
+
+    // ---------- listing ----------
 
     fun listOptions(context: Context, pageUrl: String): ExtractResult {
         ensureReady(context)
@@ -62,67 +101,173 @@ object StreamExtractor {
 
         val formats: List<VideoFormat> = info.formats ?: arrayListOf()
         val title = (info.title ?: info.fulltitle ?: "").trim()
-        val options = mutableListOf<MediaOption>()
+
+        val combined = mutableListOf<VideoFormat>()
+        val videoOnly = mutableListOf<VideoFormat>()
+        val audioOnly = mutableListOf<VideoFormat>()
 
         for (format in formats) {
-            val url = format.url ?: continue
-            val ext = (format.ext ?: "").lowercase(Locale.US)
-            val vcodec = format.vcodec ?: ""
-            val acodec = format.acodec ?: ""
+            if (format.url.isNullOrBlank()) continue
+            val vcodec = (format.vcodec ?: "").lowercase(Locale.US)
+            val acodec = (format.acodec ?: "").lowercase(Locale.US)
             val hasVideo = vcodec.isNotEmpty() && vcodec != "none"
             val hasAudio = acodec.isNotEmpty() && acodec != "none"
-            // We ship no ffmpeg, so only offer streams that already carry both tracks,
-            // plus audio-only streams. Video-only DASH streams would save without sound.
-            if (!hasVideo && !hasAudio) continue
-            if (hasVideo && !hasAudio) continue
-
-            val size = if (format.fileSize > 0) format.fileSize else format.fileSizeApproximate
-            val label = if (hasVideo && hasAudio) {
-                "فيديو مع صوت - " + qualityName(format.height) +
-                    " (" + ext.uppercase(Locale.US).ifEmpty { "MP4" } + ")"
-            } else {
-                val rate = if (format.abr > 0) " ~" + format.abr + "kbps" else ""
-                "صوت فقط - " + ext.uppercase(Locale.US).ifEmpty { "M4A" } + rate
+            when {
+                hasVideo && hasAudio -> combined.add(format)
+                hasVideo -> videoOnly.add(format)
+                hasAudio -> audioOnly.add(format)
             }
+        }
 
+        val options = mutableListOf<MediaOption>()
+
+        // merged files first: one entry per resolution
+        for (format in dedupeByHeight(combined)) {
             options.add(
-                MediaOption(
-                    label = label,
-                    url = url,
-                    ext = ext.ifEmpty { if (hasVideo) "mp4" else "m4a" },
-                    height = format.height,
-                    sizeBytes = size,
-                    audioOnly = !hasVideo,
-                    headers = format.httpHeaders ?: emptyMap()
+                toOption(
+                    format,
+                    MediaKind.COMBINED,
+                    "فيديو + صوت — " + qualityName(format.height) + " (" + extOf(format, "mp4") + ")"
+                )
+            )
+        }
+        // video-only streams: offered with automatic audio merge
+        for (format in dedupeByHeight(videoOnly)) {
+            options.add(
+                toOption(
+                    format,
+                    MediaKind.VIDEO_ONLY,
+                    "فيديو فقط — " + qualityName(format.height) + " (" + extOf(format, "mp4") + ")" +
+                        " · الصوت هيتدمج تلقائيًا"
+                )
+            )
+        }
+        // audio-only streams: keep the best couple
+        for (format in dedupeAudio(audioOnly).take(2)) {
+            val rate = if (format.abr > 0) " ~" + format.abr + "kbps" else ""
+            options.add(
+                toOption(
+                    format,
+                    MediaKind.AUDIO_ONLY,
+                    "صوت فقط — " + extOf(format, "m4a") + rate
                 )
             )
         }
 
-        val sorted = options
-            .sortedWith(compareBy<MediaOption> { it.audioOnly }.thenByDescending { it.height })
-            .distinctBy { it.label }
-
-        if (sorted.isEmpty()) {
+        if (options.isEmpty()) {
             val direct = bestDirectUrl(pageUrl)
             if (direct.isNullOrBlank()) {
                 throw ExtractionException("مفيش تدفق مباشر متاح من الرابط ده")
             }
             return ExtractResult(
-                title,
-                listOf(
+                title = title,
+                pageUrl = pageUrl,
+                options = listOf(
                     MediaOption(
                         "أفضل جودة متاحة",
+                        MediaKind.COMBINED,
+                        "best",
                         direct,
                         "mp4",
                         0,
+                        0,
                         0L,
-                        false,
                         emptyMap()
                     )
-                )
+                ),
+                defaultIndex = 0
             )
         }
-        return ExtractResult(title, sorted)
+
+        val trimmed = options.take(MAX_OPTIONS)
+        return ExtractResult(
+            title = title,
+            pageUrl = pageUrl,
+            options = trimmed,
+            defaultIndex = defaultIndexOf(trimmed)
+        )
+    }
+
+    /** Highest resolution that carries video (merged files win ties). */
+    private fun defaultIndexOf(options: List<MediaOption>): Int {
+        var bestIndex = 0
+        var bestHeight = -1
+        var bestIsCombined = false
+        options.forEachIndexed { index, option ->
+            if (!option.hasVideo) return@forEachIndexed
+            val isCombined = option.kind == MediaKind.COMBINED
+            val better = option.height > bestHeight ||
+                (option.height == bestHeight && isCombined && !bestIsCombined)
+            if (better) {
+                bestIndex = index
+                bestHeight = option.height
+                bestIsCombined = isCombined
+            }
+        }
+        return bestIndex
+    }
+
+    private fun dedupeByHeight(formats: List<VideoFormat>): List<VideoFormat> {
+        val best = LinkedHashMap<Int, VideoFormat>()
+        for (format in formats) {
+            val height = if (format.height > 0) format.height else 0
+            val current = best[height]
+            if (current == null || scoreOf(format) > scoreOf(current)) {
+                best[height] = format
+            }
+        }
+        return best.values.sortedByDescending { it.height }
+    }
+
+    private fun dedupeAudio(formats: List<VideoFormat>): List<VideoFormat> {
+        val best = LinkedHashMap<String, VideoFormat>()
+        for (format in formats) {
+            val ext = extOf(format, "audio").lowercase(Locale.US)
+            val current = best[ext]
+            if (current == null || scoreOf(format) > scoreOf(current)) {
+                best[ext] = format
+            }
+        }
+        return best.values.sortedByDescending { it.abr }
+    }
+
+    /** Prefer higher bitrate, then mp4 (plays everywhere), then bigger known size. */
+    private fun scoreOf(format: VideoFormat): Long {
+        val bitrate = if (format.tbr > 0) format.tbr else format.abr
+        val mp4Bonus = if (extOf(format, "").equals("mp4", true)) 1_000_000L else 0L
+        val size = if (format.fileSize > 0) format.fileSize else format.fileSizeApproximate
+        return mp4Bonus + bitrate.toLong() * 1000L + (size / 1024L)
+    }
+
+    private fun toOption(format: VideoFormat, kind: MediaKind, label: String): MediaOption {
+        val size = if (format.fileSize > 0) format.fileSize else format.fileSizeApproximate
+        return MediaOption(
+            label = label,
+            kind = kind,
+            formatId = format.formatId ?: "",
+            url = format.url ?: "",
+            ext = extOf(format, if (kind == MediaKind.AUDIO_ONLY) "m4a" else "mp4").lowercase(Locale.US),
+            height = format.height,
+            audioBitrate = format.abr,
+            sizeBytes = size,
+            headers = format.httpHeaders ?: emptyMap()
+        )
+    }
+
+    private fun extOf(format: VideoFormat, fallback: String): String {
+        val ext = format.ext ?: ""
+        return if (ext.isBlank()) fallback else ext.uppercase(Locale.US)
+    }
+
+    private fun qualityName(height: Int): String = when {
+        height >= 2160 -> "4K"
+        height >= 1440 -> "2K"
+        height >= 1080 -> "1080p"
+        height >= 720 -> "720p"
+        height >= 480 -> "480p"
+        height >= 360 -> "360p"
+        height > 0 -> height.toString() + "p"
+        else -> "جودة عادية"
     }
 
     private fun bestDirectUrl(pageUrl: String): String? {
@@ -142,15 +287,75 @@ object StreamExtractor {
         }
     }
 
-    private fun qualityName(height: Int): String = when {
-        height >= 2160 -> "4K"
-        height >= 1440 -> "2K"
-        height >= 1080 -> "1080p"
-        height >= 720 -> "720p"
-        height >= 480 -> "480p"
-        height >= 360 -> "360p"
-        height > 0 -> height.toString() + "p"
-        else -> "جودة عادية"
+    // ---------- downloading with merge ----------
+
+    /**
+     * Downloads the chosen video-only stream plus the best audio and merges them
+     * with the bundled ffmpeg. Returns the finished file inside a temp folder;
+     * the caller imports it into Downloads and deletes the folder.
+     */
+    fun downloadMerged(
+        context: Context,
+        pageUrl: String,
+        formatId: String,
+        cancelled: AtomicBoolean,
+        onProgress: (Float, Long) -> Unit
+    ): File {
+        ensureReady(context)
+        if (!ffmpegReady) {
+            throw ExtractionException("أداة الدمج (ffmpeg) مش اشتغلت على الجهاز، فمش هقدر أدمج الصوت مع الفيديو")
+        }
+        if (formatId.isBlank()) {
+            throw ExtractionException("الصيغة المختارة مش متاحة للدمج")
+        }
+
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        val work = File(File(base, "media"), "tmp_" + System.currentTimeMillis())
+        if (!work.exists() && !work.mkdirs()) {
+            throw ExtractionException("مش قادر أجهّز مجلد مؤقت للدمج")
+        }
+
+        val processId = "merge-" + System.currentTimeMillis()
+        currentProcessId = processId
+        try {
+            val request = YoutubeDLRequest(pageUrl)
+            request.addOption("-f", formatId + "+bestaudio/" + formatId + "/best")
+            request.addOption("--no-playlist")
+            request.addOption("--no-warnings")
+            request.addOption("--no-mtime")
+            request.addOption("--merge-output-format", "mp4")
+            request.addOption("-o", File(work, "media.%(ext)s").absolutePath)
+
+            YoutubeDL.getInstance().execute(request, processId) { progress, eta, _ ->
+                onProgress(progress, eta)
+            }
+
+            if (cancelled.get()) throw ExtractionException("اتلغى التحميل")
+
+            val produced = work.listFiles()
+                ?.filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") }
+                .orEmpty()
+            val result = produced.maxByOrNull { it.length() }
+                ?: throw ExtractionException("الدمج مكتملش — مفيش ملف ناتج")
+
+            for (file in produced) {
+                if (file.absolutePath != result.absolutePath) file.delete()
+            }
+            return result
+        } catch (e: ExtractionException) {
+            work.deleteRecursively()
+            throw e
+        } catch (e: Exception) {
+            work.deleteRecursively()
+            throw ExtractionException(mergeErrorMessage(e))
+        } finally {
+            currentProcessId = null
+        }
+    }
+
+    private fun mergeErrorMessage(e: Exception): String {
+        val raw = shortMessage(e)
+        return if (raw.isBlank()) "فشل تحميل أو دمج المسار المختار" else "فشل التحميل/الدمج: " + raw
     }
 
     private fun shortMessage(e: Exception): String {
@@ -158,7 +363,7 @@ object StreamExtractor {
             ?.lineSequence()
             ?.map { it.trim() }
             ?.firstOrNull { it.isNotEmpty() && !it.startsWith("Traceback") }
-            ?: "فشل الاستخراج من الرابط ده"
+            ?: ""
         val clean = raw.removePrefix("ERROR:").trim()
         return if (clean.length > 200) clean.substring(0, 200) else clean
     }

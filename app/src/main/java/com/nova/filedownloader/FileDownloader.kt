@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -131,6 +132,60 @@ object FileDownloader {
                 // ignore
             }
             connection?.disconnect()
+        }
+    }
+
+    /** Copies an already-downloaded local file into the downloads collection. */
+    fun importFile(
+        context: Context,
+        source: File,
+        displayName: String,
+        mimeType: String,
+        cancelled: AtomicBoolean,
+        onProgress: (Long, Long) -> Unit
+    ): DownloadResult {
+        val safeName = sanitize(displayName).ifEmpty { "media_" + System.currentTimeMillis() }
+        val sink = openSink(context, safeName, mimeType)
+        try {
+            val total = source.length()
+            val input = FileInputStream(source)
+            try {
+                val buffer = ByteArray(BUFFER_SIZE)
+                var written = 0L
+                var lastEmit = 0L
+                onProgress(0L, total)
+                while (true) {
+                    if (cancelled.get()) throw DownloadException("اتلغى التحميل")
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    sink.output.write(buffer, 0, read)
+                    written += read
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmit >= 150L) {
+                        lastEmit = now
+                        onProgress(written, total)
+                    }
+                }
+                sink.output.flush()
+                sink.commit()
+                onProgress(written, total)
+                return DownloadResult(safeName, sink.uriString, sink.displayPath, written)
+            } finally {
+                try {
+                    input.close()
+                } catch (e: Exception) {
+                    // ignore
+                }
+            }
+        } catch (e: Exception) {
+            sink.abort()
+            throw e
+        } finally {
+            try {
+                sink.output.close()
+            } catch (e: Exception) {
+                // ignore
+            }
         }
     }
 
