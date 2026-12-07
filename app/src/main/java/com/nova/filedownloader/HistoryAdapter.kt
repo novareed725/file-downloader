@@ -3,6 +3,7 @@ package com.nova.filedownloader
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
@@ -12,13 +13,13 @@ import java.util.Locale
 class HistoryAdapter(
     private var items: List<HistoryItem>,
     private val onClick: (HistoryItem) -> Unit,
-    private val onLongClick: (HistoryItem) -> Unit
+    private val onMore: (HistoryItem) -> Unit
 ) : RecyclerView.Adapter<HistoryAdapter.Holder>() {
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {
         val name: TextView = view.findViewById(R.id.tvName)
         val meta: TextView = view.findViewById(R.id.tvMeta)
-        val path: TextView = view.findViewById(R.id.tvPath)
+        val more: ImageButton = view.findViewById(R.id.btnItemMore)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -33,12 +34,8 @@ class HistoryAdapter(
         holder.name.text = item.name
         holder.meta.text = formatSize(item.size) + " · " +
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(item.time))
-        holder.path.text = item.path
         holder.itemView.setOnClickListener { onClick(item) }
-        holder.itemView.setOnLongClickListener {
-            onLongClick(item)
-            true
-        }
+        holder.more.setOnClickListener { onMore(item) }
     }
 
     fun submit(list: List<HistoryItem>) {

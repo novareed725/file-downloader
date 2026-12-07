@@ -420,3 +420,20 @@ object StreamExtractor {
         }
     }
 }
+
+/** File name used for an extracted download: title + quality + extension. */
+fun mediaFileName(title: String, option: MediaOption): String {
+    val base = title.ifBlank { "media" }.trim()
+    val quality = when {
+        option.kind == MediaKind.AUDIO_ONLY -> " [صوت]"
+        option.height > 0 -> " [" + option.height + "p]"
+        else -> ""
+    }
+    val extension = when {
+        option.needsMerge -> "mp4"
+        option.ext.isNotBlank() -> option.ext
+        option.kind == MediaKind.AUDIO_ONLY -> "m4a"
+        else -> "mp4"
+    }
+    return base + quality + "." + extension
+}

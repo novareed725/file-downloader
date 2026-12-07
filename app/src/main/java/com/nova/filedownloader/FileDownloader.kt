@@ -63,6 +63,7 @@ object FileDownloader {
         cancelled: AtomicBoolean,
         preferredName: String? = null,
         extraHeaders: Map<String, String> = emptyMap(),
+        speedLimitBytesPerSecond: Int = 0,
         onProgress: (Long, Long) -> Unit
     ): DownloadResult {
         val url = normalizeUrl(rawUrl) ?: throw DownloadException("الرابط غير صالح")
@@ -94,12 +95,25 @@ object FileDownloader {
             val buffer = ByteArray(BUFFER_SIZE)
             var written = 0L
             var lastEmit = 0L
+            val startedAt = System.currentTimeMillis()
             while (true) {
                 if (cancelled.get()) throw DownloadException("اتلغى التحميل")
                 val read = input.read(buffer)
                 if (read < 0) break
                 target.output.write(buffer, 0, read)
                 written += read
+                if (speedLimitBytesPerSecond > 0) {
+                    val expectedMs = written * 1000L / speedLimitBytesPerSecond
+                    val elapsedMs = System.currentTimeMillis() - startedAt
+                    val sleep = expectedMs - elapsedMs
+                    if (sleep > 0L) {
+                        try {
+                            Thread.sleep(sleep.coerceAtMost(500L))
+                        } catch (e: InterruptedException) {
+                            throw DownloadException("اتلغى التحميل")
+                        }
+                    }
+                }
                 val now = System.currentTimeMillis()
                 if (now - lastEmit >= 150L) {
                     lastEmit = now

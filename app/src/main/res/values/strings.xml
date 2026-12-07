@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">File Downloader</string>
-    <string name="url_hint">الرابط (http أو https)</string>
-    <string name="btn_download">تحميل</string>
-    <string name="btn_cancel">إلغاء</string>
-    <string name="btn_paste">لصق</string>
+    <string name="app_name">downloader</string>
+    <string name="brand_title">downloader</string>
+
+    <!-- tabs -->
+    <string name="tab_download">تنزيل</string>
+    <string name="tab_play">تشغيل</string>
+    <string name="tab_settings">الإعدادات</string>
+
+    <!-- home -->
+    <string name="home_search_hint">الصق رابط أو ابحث</string>
     <string name="status_idle">حط رابط الملف وابدأ التحميل</string>
     <string name="status_starting">بيبدأ التحميل…</string>
     <string name="status_cancelling">بيلغي التحميل…</string>
@@ -12,6 +17,97 @@
     <string name="status_progress_unknown">جاري التحميل… %1$s</string>
     <string name="status_done">تم التحميل: %1$s</string>
     <string name="status_error">خطأ: %1$s</string>
+    <string name="status_extracting">بجيب الجودات المتاحة من الصفحة…</string>
+    <string name="status_pick_quality">اختار الجودة اللي تحبها</string>
+    <string name="status_html_page">الرابط ده صفحة ويب مش ملف مباشر</string>
+    <string name="status_merging">بينزّل ويدمج الصوت مع الفيديو…</string>
+    <string name="status_merging_progress">بينزّل ويدمج… %1$d٪%2$s</string>
+    <string name="status_queued">في الانتظار…</string>
+    <string name="status_active_count">%1$d تحميل شغال</string>
+    <string name="eta_suffix"> (باقي ~%1$d ث)</string>
+    <string name="btn_cancel">إلغاء</string>
+    <string name="btn_download">تنزيل</string>
+    <string name="btn_extract">استخراج الوسائط</string>
+    <string name="btn_ok">تمام</string>
+    <string name="btn_close">إغلاق</string>
+    <string name="btn_delete">حذف</string>
+    <string name="btn_play">تشغيل</string>
+
+    <!-- search page -->
+    <string name="search_hint">الصق رابط أو ابحث</string>
+    <string name="clipboard_title">الرابط الذي نسخته</string>
+    <string name="recent_searches">عمليات البحث الأخيرة</string>
+    <string name="popular_searches">عمليات البحث الشائعة</string>
+    <string name="browse_sites">عرض المواقع</string>
+    <string name="site_all">عرض الكل</string>
+    <string name="site_tiktok">TikTok</string>
+    <string name="site_facebook">Facebook</string>
+    <string name="site_instagram">Instagram</string>
+    <string name="site_youtube">YouTube</string>
+    <string name="msg_search_needs_link">ابحث جوه التطبيق بيحتاج رابط صفحة وسائط. الصق الرابط في الحقل فوق.</string>
+    <string name="msg_no_clipboard_link">مفيش رابط في الحافظة</string>
+    <string name="search_empty_hint">لسه مفيش عمليات بحث</string>
+
+    <!-- play tab -->
+    <string name="play_title">تشغيل</string>
+    <string name="play_empty">مفيش ملفات اتحمّلت لسه</string>
+    <string name="play_open_failed">مش قادر أفتح الملف</string>
+    <string name="player_title">تشغيل</string>
+
+    <!-- settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="group_general">عام</string>
+    <string name="group_tools">أدوات التنزيل</string>
+    <string name="group_clean">تنظيف الهاتف</string>
+    <string name="row_download_settings">إعدادات التنزيل</string>
+    <string name="row_notifications">إعدادات الإشعارات</string>
+    <string name="row_theme">السمة</string>
+    <string name="row_restore">استعادة الملفات المحذوفة</string>
+    <string name="row_whatsapp">منزل حالات WhatsApp</string>
+    <string name="row_vault">الخزنة</string>
+    <string name="row_junk">تنظيف الملفات غير المرغوب فيها</string>
+    <string name="row_boost">تعزيز</string>
+    <string name="row_battery">موفر البطارية</string>
+    <string name="row_large">تنظيف الملفات الكبيرة</string>
+    <string name="row_theme_value">فاتح</string>
+    <string name="row_restore_value">أضف ملفات موجودة في المجلد مش في المكتبة</string>
+    <string name="row_whatsapp_value">مش متاح</string>
+    <string name="row_vault_value">مش متاح</string>
+    <string name="row_boost_value">مش متاح</string>
+    <string name="row_battery_value">مش متاح</string>
+    <string name="row_junk_value">امسح الملفات المؤقتة والتالفة</string>
+    <string name="row_large_value">شوف أكبر الملفات واحذفها</string>
+    <string name="row_notifications_value">إشعار عند اكتمال التنزيل</string>
+    <string name="row_download_settings_value">المسار، المهام، السرعة، البيانات</string>
+    <string name="feature_unavailable">الميزة دي مش متاحة في النسخة الحالية</string>
+
+    <!-- download settings page -->
+    <string name="ds_title">إعدادات التنزيل</string>
+    <string name="ds_path">مسار التنزيل</string>
+    <string name="ds_max_tasks">الحد الأقصى لمهام التنزيل</string>
+    <string name="ds_speed">حد سرعة التنزيل</string>
+    <string name="ds_mobile">التنزيل عبر بيانات المحمول</string>
+    <string name="ds_mobile_sub">سيتم تنزيل الوسائط باستخدام بيانات الجوال</string>
+    <string name="ds_speed_unlimited">غير محدود</string>
+    <string name="ds_speed_value">%1$d كيلوبايت/ث</string>
+    <string name="ds_tasks_value">%1$d مهام</string>
+    <string name="ds_notify">إشعار عند اكتمال التنزيل</string>
+    <string name="ds_notify_sub">يظهر إشعار لما أي ملف يخلص</string>
+    <string name="ds_path_value">Download/FileDownloader</string>
+
+    <!-- dialogs -->
+    <string name="html_dialog_title">الرابط صفحة ويب</string>
+    <string name="html_dialog_message">الرابط ده بيرجع صفحة HTML مش ملف. تحب أحاول أستخرج روابط الوسائط (فيديو/صوت) من الصفحة؟</string>
+    <string name="dialog_max_tasks">الحد الأقصى لمهام التنزيل</string>
+    <string name="dialog_speed">حد سرعة التنزيل</string>
+    <string name="dialog_large_files">أكبر الملفات</string>
+    <string name="restore_done">اتضاف %1$d ملف للمكتبة</string>
+    <string name="restore_none">مفيش ملفات جديدة</string>
+    <string name="junk_done">اتمسح %1$d ملف مؤقت</string>
+    <string name="large_none">مفيش ملفات</string>
+    <string name="delete_done">اتحذف</string>
+
+    <!-- errors -->
     <string name="err_empty">اكتب الرابط الأول</string>
     <string name="err_bad_url">الرابط غير صالح. لازم يبدأ بـ http:// أو https://</string>
     <string name="err_busy">فيه تحميل شغال بالفعل</string>
@@ -20,21 +116,14 @@
     <string name="err_generic">حصل خطأ غير متوقع</string>
     <string name="err_missing">الملف مش موجود</string>
     <string name="err_no_app">مفيش تطبيق على الجهاز يفتح النوع ده من الملفات</string>
-    <string name="history_title">الملفات المحمّلة</string>
-    <string name="history_empty">مفيش ملفات لسه</string>
-    <string name="copied_path">اتنسخ المسار</string>
-    <string name="btn_extract">استخراج الوسائط من صفحة</string>
-    <string name="btn_ok">تمام</string>
-    <string name="status_extracting">بجيب الجودات المتاحة من الصفحة…</string>
-    <string name="status_pick_quality">اختار الجودة اللي تحبها</string>
-    <string name="status_html_page">الرابط ده صفحة ويب مش ملف مباشر، فمش هينفع أحفظه كملف</string>
-    <string name="html_dialog_title">الرابط صفحة ويب</string>
-    <string name="html_dialog_message">الرابط ده بيرجع صفحة HTML مش ملف. تحب أحاول أستخرج روابط الوسائط (فيديو/صوت) من الصفحة؟</string>
     <string name="err_no_streams">مفيش تدفقات وسائط لقيتها في الصفحة دي</string>
     <string name="err_extract_failed">مش قادر أستخرج من الرابط ده</string>
     <string name="err_extracting_busy">فيه استخراج شغال بالفعل</string>
-    <string name="status_merging">بينزّل ويدمج الصوت مع الفيديو…</string>
-    <string name="status_merging_progress">بينزّل ويدمج… %1$d٪%2$s</string>
-    <string name="eta_suffix"> (باقي ~%1$d ث)</string>
-    <string name="err_merge_unavailable">أداة الدمج مش متاحة على الجهاز</string>
+    <string name="err_mobile_data_off">التنزيل عبر بيانات المحمول مقفول من الإعدادات</string>
+    <string name="copied_path">اتنسخ المسار</string>
+    <string name="notif_channel">التنزيلات</string>
+    <string name="notif_done">خلص التحميل</string>
+    <string name="err_page_not_file">الرابط ده مش ملف مباشر ومفيش وسائط قابلة للاستخراج</string>
+    <string name="row_copy_path">نسخ المسار</string>
+    <string name="site_more">المزيد من المواقع</string>
 </resources>

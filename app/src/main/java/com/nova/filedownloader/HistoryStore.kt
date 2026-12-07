@@ -48,6 +48,12 @@ class HistoryStore(context: Context) {
         save(list)
     }
 
+    fun remove(item: HistoryItem) {
+        val list = load()
+        list.removeAll { it.uri == item.uri && it.name == item.name }
+        save(list)
+    }
+
     fun clear() {
         prefs.edit().remove(KEY_ITEMS).apply()
     }
