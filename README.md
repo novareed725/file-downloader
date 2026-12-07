@@ -1,31 +1,50 @@
 # File Downloader
 
-تطبيق أندرويد بسيط بينزّل ملفات من روابط عامة (http/https) على وحدة تخزين الجهاز،
-وبيتبني تلقائيًا عن طريق GitHub Actions ويرفع الـAPK كـArtifact.
+تطبيق أندرويد بينزّل ملفات من روابط عامة (http/https)، وبيستخرج روابط الوسائط
+(فيديو/صوت) من صفحات الوسائط العامة اللي مش بتنزّل ملف مباشر. البناء بيتم تلقائيًا
+عبر GitHub Actions ويرفع الـAPK كـArtifact وكـRelease.
 
 ## المميزات
-- حقل رابط + زر تحميل + مؤشر تقدم/حالة.
-- تحقق من الرابط (لازم http أو https).
-- التنزيل في الخلفية (coroutines) بواجهة مش بتتجمّد، مع إمكانية الإلغاء.
-- قراءة البيانات على شكل chunks (64KB) لتقليل استهلاك الذاكرة مع الملفات الكبيرة.
-- استخراج اسم الملف من `Content-Disposition` أو من الرابط، مع اسم افتراضي مناسب.
+- حقل رابط + زر تحميل + زر لصق + زر استخراج، مؤشر تقدم ونسبة، وحالة واضحة، وزر إلغاء.
+- تحقق من الرابط (مش فاضي + http/https).
+- **فحص Content-Type صارم:** لو السيرفر رجّع `text/html` أو `application/xhtml+xml`
+  (يعني رابط صفحة ويب زي `watch?v=...` مش ملف)، التحميل بيتوقف قبل ما يتكتب أي بايت
+  على القرص، مفيش ملف .html بيتحفظ، وبيظهر تنبيه بالخيار إنه يحاول يستخرج الوسائط.
+- **استخراج تدفقات الوسائط** من الصفحات العامة عبر yt-dlp (مكتبة
+  [youtubedl-android](https://github.com/yausername/youtubedl-android) 0.18.1):
+  بيعرض العنوان والجودات المتاحة (فيديو مع صوت بأعلى دقة متاحة، أو صوت فقط)،
+  وبيختار المستخدم الجودة، وبعدها الرابط المباشر بيتبعت لمحرك التحميل نفسه.
+  بيشتغل على التدفقات العامة غير المشفّرة (non-DRM) ووفق شروط استخدام كل موقع.
+- التنزيل في الخلفية (coroutines) بواجهة مش بتتجمّد، مع إلغاء.
+- قراءة البيانات على شكل chunks (64KB) لتقليل استهلاك الذاكرة مع الملفات الكبيرة،
+  متابعة التحويلات (redirects)، مهلة اتصال 20 ثانية وقراءة 30 ثانية.
+- استخراج اسم الملف من `Content-Disposition` أو من الرابط، مع اسم افتراضي مناسب،
+  وللاستخراج بيستخدم عنوان المقطع + الجودة.
 - الحفظ في `Download/FileDownloader` عن طريق MediaStore على أندرويد 10+، ومسار مباشر
   على الإصدارات الأقدم مع صلاحية التخزين.
-- رسائل أخطاء واضحة: مفيش إنترنت، انتهاء المهلة، 403/404، انقطاع الاتصال.
+- رسائل أخطاء واضحة: مفيش إنترنت، انتهاء المهلة، 403/404، انقطاع الاتصال، مفيش تدفق.
 - سجل بسيط للملفات المحمّلة: فتح الملف، ومعرفة/نسخ مساره.
 
-## البناء
-الـworkflow في `.github/workflows/build-apk.yml` بيبني APK تجريبي عند كل push على `main`
-أو يدويًا من تبويب Actions، ويرفعه كـArtifact اسمه `file-downloader-debug-apk`.
+## ملاحظات
+- الـAPK بيتبني لمعمارية `arm64-v8a` فقط (كل أجهزة أندرويد الحديثة)، لأن محرك
+  الاستخراج بيشحن python و yt-dlp كـnative libs؛ كده الحجم يفضل معقول.
+- النسخة دي debug (موقّعة بمفتاح debug) ومخصصة للاستخدام الشخصي.
 
-محليًا: `gradle assembleDebug` (JDK 17، Gradle 8.7، AGP 8.5.2، Kotlin 1.9.24).
+## البناء
+`.github/workflows/build-apk.yml` بيبني عند كل push على `main` أو يدويًا:
+JDK 17 + Gradle 8.7 + AGP 8.5.2 + Kotlin 1.9.24، وبعد البناء:
+- يرفع الـAPK كـArtifact اسمه `file-downloader-debug-apk`.
+- ينشر Release فيها الـAPK وملف `sha256` للتحميل المباشر.
+
+محليًا: `gradle assembleDebug`.
 
 ## هيكل المشروع
 ```
-app/src/main/java/com/nova/filedownloader/MainActivity.kt   واجهة التطبيق
-app/src/main/java/com/nova/filedownloader/FileDownloader.kt منطق التنزيل والتحقق والحفظ
-app/src/main/java/com/nova/filedownloader/HistoryStore.kt   تخزين سجل التحميلات
-app/src/main/java/com/nova/filedownloader/HistoryAdapter.kt قائمة السجل
-app/src/main/res/...                                        الواجهات والنصوص والألوان
-.github/workflows/build-apk.yml                             بناء الـAPK ورفعه
+app/src/main/java/com/nova/filedownloader/MainActivity.kt     الواجهة والتدفقات
+app/src/main/java/com/nova/filedownloader/FileDownloader.kt   محرك التنزيل + فحص نوع المحتوى
+app/src/main/java/com/nova/filedownloader/StreamExtractor.kt  استخراج روابط الوسائط (yt-dlp)
+app/src/main/java/com/nova/filedownloader/HistoryStore.kt     تخزين سجل التحميلات
+app/src/main/java/com/nova/filedownloader/HistoryAdapter.kt   قائمة السجل
+app/src/main/res/...                                          الواجهات والنصوص والألوان
+.github/workflows/build-apk.yml                               البناء + Artifact + Release
 ```

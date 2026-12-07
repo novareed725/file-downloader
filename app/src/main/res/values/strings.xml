@@ -23,4 +23,14 @@
     <string name="history_title">الملفات المحمّلة</string>
     <string name="history_empty">مفيش ملفات لسه</string>
     <string name="copied_path">اتنسخ المسار</string>
+    <string name="btn_extract">استخراج الوسائط من صفحة</string>
+    <string name="btn_ok">تمام</string>
+    <string name="status_extracting">بجيب الجودات المتاحة من الصفحة…</string>
+    <string name="status_pick_quality">اختار الجودة اللي تحبها</string>
+    <string name="status_html_page">الرابط ده صفحة ويب مش ملف مباشر، فمش هينفع أحفظه كملف</string>
+    <string name="html_dialog_title">الرابط صفحة ويب</string>
+    <string name="html_dialog_message">الرابط ده بيرجع صفحة HTML مش ملف. تحب أحاول أستخرج روابط الوسائط (فيديو/صوت) من الصفحة؟</string>
+    <string name="err_no_streams">مفيش تدفقات وسائط لقيتها في الصفحة دي</string>
+    <string name="err_extract_failed">مش قادر أستخرج من الرابط ده</string>
+    <string name="err_extracting_busy">فيه استخراج شغال بالفعل</string>
 </resources>

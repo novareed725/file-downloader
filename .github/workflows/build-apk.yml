@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -56,3 +56,15 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish release with the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          cp app/build/outputs/apk/debug/app-debug.apk "FileDownloader-${TAG}.apk"
+          sha256sum "FileDownloader-${TAG}.apk" > "FileDownloader-${TAG}.apk.sha256"
+          gh release create "$TAG" "FileDownloader-${TAG}.apk" "FileDownloader-${TAG}.apk.sha256" \
+            --title "File Downloader ${TAG}" \
+            --notes "Debug APK built automatically from commit ${{ github.sha }}." \
+            --repo "${{ github.repository }}" 

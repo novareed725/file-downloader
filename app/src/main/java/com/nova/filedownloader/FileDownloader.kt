@@ -28,12 +28,19 @@ class DownloadResult(
 
 class DownloadException(message: String) : Exception(message)
 
+/** The URL answered with a web page (HTML) instead of a file, so nothing was written. */
+class HtmlPageException(val pageUrl: String) :
+    Exception("الرابط ده صفحة ويب مش ملف مباشر، فمش هينفع أحفظه كملف")
+
 object FileDownloader {
 
     private const val CONNECT_TIMEOUT_MS = 20000
     private const val READ_TIMEOUT_MS = 30000
     private const val BUFFER_SIZE = 64 * 1024
     private const val MAX_REDIRECTS = 5
+    private const val BROWSER_USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/122.0.0.0 Mobile Safari/537.36"
 
     /** Returns the trimmed URL when it is a usable http/https link, otherwise null. */
     fun normalizeUrl(raw: String): String? {
@@ -53,13 +60,15 @@ object FileDownloader {
         context: Context,
         rawUrl: String,
         cancelled: AtomicBoolean,
+        preferredName: String? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
         onProgress: (Long, Long) -> Unit
     ): DownloadResult {
         val url = normalizeUrl(rawUrl) ?: throw DownloadException("الرابط غير صالح")
         var connection: HttpURLConnection? = null
         var sink: Sink? = null
         try {
-            val conn = open(url, cancelled)
+            val conn = open(url, cancelled, extraHeaders)
             connection = conn
 
             val code = conn.responseCode
@@ -68,8 +77,13 @@ object FileDownloader {
             }
 
             val contentType = conn.contentType
+            val finalUrl = conn.url?.toString() ?: url
+            if (isWebPage(contentType)) {
+                throw HtmlPageException(finalUrl)
+            }
             val total = conn.contentLengthLong
-            val fileName = resolveFileName(conn, conn.url?.toString() ?: url, contentType)
+            val fileName = preferredFileName(preferredName, contentType)
+                ?: resolveFileName(conn, finalUrl, contentType)
 
             val target = openSink(context, fileName, contentType)
             sink = target
@@ -136,7 +150,11 @@ object FileDownloader {
         }
     }
 
-    private fun open(url: String, cancelled: AtomicBoolean): HttpURLConnection {
+    private fun open(
+        url: String,
+        cancelled: AtomicBoolean,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): HttpURLConnection {
         var current = url
         var hops = 0
         while (hops <= MAX_REDIRECTS) {
@@ -147,8 +165,17 @@ object FileDownloader {
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = READ_TIMEOUT_MS
             conn.requestMethod = "GET"
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) FileDownloader/1.0")
+            conn.setRequestProperty("User-Agent", BROWSER_USER_AGENT)
             conn.setRequestProperty("Accept", "*/*")
+            for ((name, value) in extraHeaders) {
+                if (name.isNotBlank() && value.isNotBlank()) {
+                    try {
+                        conn.setRequestProperty(name, value)
+                    } catch (e: Exception) {
+                        // ignore a header the platform refuses
+                    }
+                }
+            }
 
             val code = conn.responseCode
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -240,6 +267,14 @@ object FileDownloader {
         return file
     }
 
+    private fun preferredFileName(preferredName: String?, contentType: String?): String? {
+        val clean = sanitize(preferredName)
+        if (clean.isEmpty()) return null
+        if (clean.contains('.')) return clean
+        val extension = extensionFor(contentType)
+        return if (extension == null) clean else clean + extension
+    }
+
     private fun resolveFileName(conn: HttpURLConnection, finalUrl: String, contentType: String?): String {
         var name: String? = null
 
@@ -306,6 +341,12 @@ object FileDownloader {
             }
         }
         return text
+    }
+
+    /** True for HTML/XHTML responses: those are web pages, never files to save. */
+    fun isWebPage(contentType: String?): Boolean {
+        val mime = contentType?.substringBefore(";")?.trim()?.lowercase(Locale.US) ?: return false
+        return mime == "text/html" || mime == "application/xhtml+xml" || mime == "application/xhtml"
     }
 
     private fun extensionFor(contentType: String?): String? {
