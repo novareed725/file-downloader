@@ -28,7 +28,21 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "=== Build attempt $attempt ==="
+            gradle assembleDebug --no-daemon --stacktrace
+            code=$?
+            if [ $code -eq 0 ]; then
+              echo "build ok"
+              exit 0
+            fi
+            echo "attempt $attempt failed with $code, retrying in 25s"
+            sleep 25
+          done
+          echo "build failed after 3 attempts"
+          exit 1
 
       - name: Show APK info
         run: |
