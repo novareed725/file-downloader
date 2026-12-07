@@ -1,6 +1,7 @@
 package com.nova.filedownloader
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -64,11 +65,38 @@ class MainActivity : AppCompatActivity(), DownloadController.Listener {
         })
 
         askNotificationPermission()
+        handleShareIntent(intent)
 
         // warm the extraction engine in the background so the first link is fast
         Thread {
             StreamExtractor.warmUp(applicationContext)
         }.start()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    /** A link shared from another app opens the search screen, prefilled and ready to extract. */
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_SEND) return
+        val type = intent.type.orEmpty()
+        if (!type.startsWith("text/") && type != "*/*") return
+        val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        val url = firstUrl(shared)
+        intent.action = null
+        if (url == null) {
+            toast(getString(R.string.err_bad_url))
+            return
+        }
+        openSearch(url, true)
+    }
+
+    private fun firstUrl(text: String): String? {
+        val match = Regex("https?://\\S+").find(text)
+        return if (match != null) FileDownloader.normalizeUrl(match.value) else FileDownloader.normalizeUrl(text)
     }
 
     override fun onStart() {
@@ -115,6 +143,13 @@ class MainActivity : AppCompatActivity(), DownloadController.Listener {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragmentContainer, SearchFragment.newInstance(prefill, autoExtract))
             .addToBackStack("search")
+            .commit()
+    }
+
+    fun openStatuses() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragmentContainer, StatusesFragment())
+            .addToBackStack("statuses")
             .commit()
     }
 

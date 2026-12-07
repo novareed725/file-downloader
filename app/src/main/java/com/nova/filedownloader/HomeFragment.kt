@@ -1,102 +1,24 @@
 package com.nova.filedownloader
 
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import android.graphics.drawable.GradientDrawable
 
-class HomeFragment : Fragment(R.layout.fragment_home), DownloadController.Listener {
-
-    private var card: MaterialCardView? = null
-    private var title: TextView? = null
-    private var status: TextView? = null
-    private var progress: ProgressBar? = null
-    private var cancel: MaterialButton? = null
-    private var extract: MaterialButton? = null
+/** Home stays clean: the app name and the search pill, nothing else. */
+class HomeFragment : Fragment(R.layout.fragment_home) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         buildIconGrid(view.findViewById(R.id.gridBackground))
-
         view.findViewById<View>(R.id.searchPill).setOnClickListener {
             (activity as? MainActivity)?.openSearch(null, false)
         }
-
-        card = view.findViewById(R.id.cardActivity)
-        title = view.findViewById(R.id.tvActivityTitle)
-        status = view.findViewById(R.id.tvActivityStatus)
-        progress = view.findViewById(R.id.progress)
-        cancel = view.findViewById(R.id.btnActivityCancel)
-        extract = view.findViewById(R.id.btnActivityExtract)
-
-        cancel?.setOnClickListener { DownloadController.cancelAll() }
-        extract?.setOnClickListener {
-            val pageUrl = DownloadController.currentState().htmlPageUrl ?: return@setOnClickListener
-            (activity as? MainActivity)?.startExtraction(pageUrl)
-        }
-        render(DownloadController.currentState())
-    }
-
-    override fun onStart() {
-        super.onStart()
-        DownloadController.addListener(this)
-        render(DownloadController.currentState())
-    }
-
-    override fun onStop() {
-        DownloadController.removeListener(this)
-        super.onStop()
-    }
-
-    override fun onState(state: DownloadController.State) {
-        render(state)
-    }
-
-    override fun onLibraryChanged() {
-        // library list lives on the play tab
-    }
-
-    private fun render(state: DownloadController.State) {
-        val cardView = card ?: return
-        val context = context ?: return
-        val busy = state.running > 0 || state.queued > 0
-        if (!busy && state.statusText.isBlank()) {
-            cardView.visibility = View.GONE
-            return
-        }
-        cardView.visibility = View.VISIBLE
-        title?.text = if (state.running > 1) {
-            getString(R.string.status_active_count, state.running)
-        } else {
-            state.label
-        }
-        status?.text = state.statusText
-        status?.setTextColor(
-            ContextCompat.getColor(context, if (state.isError) R.color.error else R.color.text_primary)
-        )
-        progress?.let { bar ->
-            if (state.percent >= 0) {
-                bar.isIndeterminate = false
-                bar.progress = state.percent
-                bar.visibility = View.VISIBLE
-            } else if (busy) {
-                bar.isIndeterminate = true
-                bar.visibility = View.VISIBLE
-            } else {
-                bar.visibility = View.GONE
-            }
-        }
-        cancel?.visibility = if (busy) View.VISIBLE else View.GONE
-        extract?.visibility = if (!busy && state.htmlPageUrl != null) View.VISIBLE else View.GONE
     }
 
     private fun buildIconGrid(container: FrameLayout) {
@@ -146,6 +68,5 @@ class HomeFragment : Fragment(R.layout.fragment_home), DownloadController.Listen
         )
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

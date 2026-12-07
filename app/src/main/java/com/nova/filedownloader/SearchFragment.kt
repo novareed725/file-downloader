@@ -65,6 +65,8 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         buildSites(view)
 
         if (arguments?.getBoolean(ARG_AUTO) == true && !prefill.isNullOrBlank()) {
+            // run once: a rotation must not start a second extraction
+            arguments?.putBoolean(ARG_AUTO, false)
             (activity as? MainActivity)?.startExtraction(prefill)
         }
     }

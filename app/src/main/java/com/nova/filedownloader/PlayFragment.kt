@@ -1,23 +1,42 @@
 package com.nova.filedownloader
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 
 class PlayFragment : Fragment(R.layout.fragment_play), DownloadController.Listener {
 
     private lateinit var adapter: HistoryAdapter
     private var empty: TextView? = null
+    private var card: MaterialCardView? = null
+    private var cardTitle: TextView? = null
+    private var cardText: TextView? = null
+    private var cardProgress: ProgressBar? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         empty = view.findViewById(R.id.tvPlayEmpty)
+        card = view.findViewById(R.id.cardPlayStatus)
+        cardTitle = view.findViewById(R.id.tvPlayStatusTitle)
+        cardText = view.findViewById(R.id.tvPlayStatusText)
+        cardProgress = view.findViewById(R.id.progressPlay)
+        view.findViewById<MaterialButton>(R.id.btnPlayCancel).setOnClickListener {
+            DownloadController.cancelAll()
+        }
+
         adapter = HistoryAdapter(
             emptyList(),
             onClick = { item -> openItem(item) },
@@ -27,12 +46,14 @@ class PlayFragment : Fragment(R.layout.fragment_play), DownloadController.Listen
         list.layoutManager = LinearLayoutManager(requireContext())
         list.adapter = adapter
         refresh()
+        render(DownloadController.currentState())
     }
 
     override fun onStart() {
         super.onStart()
         DownloadController.addListener(this)
         refresh()
+        render(DownloadController.currentState())
     }
 
     override fun onStop() {
@@ -41,11 +62,43 @@ class PlayFragment : Fragment(R.layout.fragment_play), DownloadController.Listen
     }
 
     override fun onState(state: DownloadController.State) {
-        // the home tab owns the progress card
+        render(state)
     }
 
     override fun onLibraryChanged() {
         refresh()
+    }
+
+    private fun render(state: DownloadController.State) {
+        val cardView = card ?: return
+        val context = context ?: return
+        val busy = state.running > 0 || state.queued > 0
+        if (!busy && state.statusText.isBlank()) {
+            cardView.visibility = View.GONE
+            return
+        }
+        cardView.visibility = View.VISIBLE
+        cardTitle?.text = if (state.running > 1) {
+            getString(R.string.status_active_count, state.running)
+        } else {
+            state.label
+        }
+        cardText?.text = state.statusText
+        cardText?.setTextColor(
+            ContextCompat.getColor(context, if (state.isError) R.color.error else R.color.text_primary)
+        )
+        cardProgress?.let { bar ->
+            if (state.percent >= 0) {
+                bar.isIndeterminate = false
+                bar.progress = state.percent
+                bar.visibility = View.VISIBLE
+            } else if (busy) {
+                bar.isIndeterminate = true
+                bar.visibility = View.VISIBLE
+            } else {
+                bar.visibility = View.GONE
+            }
+        }
     }
 
     private fun refresh() {
@@ -108,11 +161,8 @@ class PlayFragment : Fragment(R.layout.fragment_play), DownloadController.Listen
 
     private fun copyPath(item: HistoryItem) {
         val context = context ?: return
-        val manager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-            as? android.content.ClipboardManager
-        manager?.setPrimaryClip(
-            android.content.ClipData.newPlainText("path", item.path)
-        )
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        manager?.setPrimaryClip(ClipData.newPlainText("path", item.path))
         (activity as? MainActivity)?.toast(getString(R.string.copied_path))
     }
 }
