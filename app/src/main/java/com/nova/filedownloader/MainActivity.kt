@@ -146,10 +146,10 @@ class MainActivity : AppCompatActivity(), DownloadController.Listener {
             .commit()
     }
 
-    fun openStatuses() {
+    fun openWebSearch(platform: String, query: String?) {
         supportFragmentManager.beginTransaction()
-            .replace(R.id.fragmentContainer, StatusesFragment())
-            .addToBackStack("statuses")
+            .replace(R.id.fragmentContainer, WebSearchFragment.newInstance(platform, query))
+            .addToBackStack("web_" + platform)
             .commit()
     }
 

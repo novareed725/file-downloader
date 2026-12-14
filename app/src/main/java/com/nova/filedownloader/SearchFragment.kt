@@ -39,7 +39,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
     private lateinit var status: TextView
     private lateinit var resultsList: RecyclerView
     private lateinit var moreButton: MaterialButton
-    private lateinit var openSiteButton: MaterialButton
     private lateinit var adapter: ResultsAdapter
 
     private var currentClipboardUrl: String? = null
@@ -61,7 +60,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         status = view.findViewById(R.id.tvSearchStatus)
         resultsList = view.findViewById(R.id.rvResults)
         moreButton = view.findViewById(R.id.btnMoreResults)
-        openSiteButton = view.findViewById(R.id.btnOpenSiteSearch)
 
         val prefill = arguments?.getString(ARG_PREFILL)
         if (!prefill.isNullOrBlank()) {
@@ -101,7 +99,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             renderChips(view)
         }
         moreButton.setOnClickListener { runSearch(reset = false) }
-        openSiteButton.setOnClickListener { openSiteSearch() }
 
         buildTabs()
         renderChips(view)
@@ -160,7 +157,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         if (currentSite == SITE_ALL) {
             runSearch(reset = true)
         } else {
-            showSiteUnavailable()
+            (activity as? MainActivity)?.openWebSearch(currentSite, currentQuery)
         }
     }
 
@@ -170,7 +167,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         searching = true
         progress.visibility = View.VISIBLE
         moreButton.visibility = View.GONE
-        openSiteButton.visibility = View.GONE
         resultsList.visibility = View.VISIBLE
         status.visibility = View.VISIBLE
         status.text = getString(R.string.search_status_loading)
@@ -234,48 +230,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         resultsPanel.visibility = View.VISIBLE
     }
 
-    private fun showSiteUnavailable() {
-        showResults()
-        items.clear()
-        adapter.notifyDataSetChanged()
-        resultsList.visibility = View.GONE
-        moreButton.visibility = View.GONE
-        progress.visibility = View.GONE
-        openSiteButton.visibility = View.VISIBLE
-        status.visibility = View.VISIBLE
-        status.text = getString(R.string.search_site_unavailable, siteLabel(currentSite))
-    }
-
-    private fun siteLabel(site: String): String = when (site) {
-        SITE_GOOGLE -> "Google"
-        SITE_TIKTOK -> "TikTok"
-        SITE_FACEBOOK -> "Facebook"
-        SITE_INSTAGRAM -> "Instagram"
-        else -> getString(R.string.search_tab_all)
-    }
-
-    private fun openSiteSearch() {
-        val text = currentQuery.ifBlank { query.text?.toString()?.trim().orEmpty() }
-        if (text.isEmpty()) {
-            toast(getString(R.string.err_empty))
-            return
-        }
-        val encoded = Uri.encode(text)
-        val url = when (currentSite) {
-            SITE_GOOGLE -> "https://www.google.com/search?q=$encoded"
-            SITE_TIKTOK -> "https://www.tiktok.com/search?q=$encoded"
-            SITE_FACEBOOK -> "https://www.facebook.com/search/videos/?q=$encoded"
-            SITE_INSTAGRAM ->
-                "https://www.instagram.com/explore/tags/" + encoded.replace("%20", "")
-            else -> "https://www.google.com/search?q=$encoded"
-        }
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (e: Exception) {
-            toast(getString(R.string.err_no_app))
-        }
-    }
-
     // ---------- tabs ----------
 
     private fun buildTabs() {
@@ -296,12 +250,13 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             chip.chipCornerRadius = dp(18).toFloat()
             chip.setOnClickListener {
                 currentSite = site
-                if (currentQuery.isBlank()) {
-                    showBrowse()
-                } else if (site == SITE_ALL) {
-                    runSearch(reset = true)
+                if (site == SITE_ALL) {
+                    if (currentQuery.isBlank()) showBrowse() else runSearch(reset = true)
                 } else {
-                    showSiteUnavailable()
+                    val text = currentQuery.ifBlank {
+                        query.text?.toString()?.trim().orEmpty()
+                    }
+                    (activity as? MainActivity)?.openWebSearch(site, text)
                 }
             }
             tabs.addView(chip)
@@ -351,9 +306,9 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         val row = root.findViewById<LinearLayout>(R.id.siteRow)
         val sites = listOf(
             SiteEntry(getString(R.string.site_all), R.drawable.ic_more, ""),
-            SiteEntry("TikTok", R.drawable.ic_play_box, "https://www.tiktok.com"),
-            SiteEntry("Facebook", R.drawable.ic_link, "https://www.facebook.com/watch"),
-            SiteEntry("Instagram", R.drawable.ic_camera, "https://www.instagram.com"),
+            SiteEntry("TikTok", R.drawable.ic_play_box, WebSearchFragment.PLATFORM_TIKTOK),
+            SiteEntry("Facebook", R.drawable.ic_link, WebSearchFragment.PLATFORM_FACEBOOK),
+            SiteEntry("Instagram", R.drawable.ic_camera, WebSearchFragment.PLATFORM_INSTAGRAM),
             SiteEntry("YouTube", R.drawable.ic_play, "https://m.youtube.com")
         )
         sites.forEach { site ->
@@ -385,7 +340,11 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             params.setMargins(dp(4), 0, dp(4), 0)
             item.layoutParams = params
             item.setOnClickListener {
-                if (site.url.isEmpty()) showAllSites() else openBrowser(site.url)
+                when {
+                    site.url.isEmpty() -> showAllSites()
+                    site.url.startsWith("http") -> openBrowser(site.url)
+                    else -> (activity as? MainActivity)?.openWebSearch(site.url, "")
+                }
             }
             row.addView(item)
         }

@@ -63,7 +63,6 @@
     <string name="row_notifications">إعدادات الإشعارات</string>
     <string name="row_theme">السمة</string>
     <string name="row_restore">استعادة الملفات المحذوفة</string>
-    <string name="row_whatsapp">منزل حالات WhatsApp</string>
     <string name="row_vault">الخزنة</string>
     <string name="row_junk">تنظيف الملفات غير المرغوب فيها</string>
     <string name="row_boost">تعزيز</string>
@@ -71,7 +70,6 @@
     <string name="row_large">تنظيف الملفات الكبيرة</string>
     <string name="row_theme_value">فاتح</string>
     <string name="row_restore_value">أضف ملفات موجودة في المجلد مش في المكتبة</string>
-    <string name="row_whatsapp_value">اعرض حالات واتساب اللي على الجهاز</string>
     <string name="row_vault_value">مش متاح</string>
     <string name="row_boost_value">مش متاح</string>
     <string name="row_battery_value">مش متاح</string>
@@ -141,19 +139,6 @@
     <string name="qs_merge_note">الصوت هيتدمج تلقائيًا</string>
     <string name="qs_no_size">الحجم غير معروف</string>
     <string name="qs_audio_note">هيتحفظ بصيغة %1$s</string>
-    <string name="status_title">حالات واتساب</string>
-    <string name="status_refresh">تحديث</string>
-    <string name="status_allow">اسمح بالوصول للملفات</string>
-    <string name="status_need_access">عشان أشوف حالات واتساب، التطبيق محتاج صلاحية الوصول للملفات</string>
-    <string name="status_encrypted">واتساب بيشفّر الحالات على النسخة دي، فمش ممكن قراءتها</string>
-    <string name="status_unreadable">مش قادر أقرأ فولدر الحالات على الجهاز ده</string>
-    <string name="status_no_folder">مفيش فولدر حالات واتساب على الجهاز. افتح واتساب وشوف حالة الأول وجرب تاني</string>
-    <string name="status_image">صورة</string>
-    <string name="status_video">فيديو</string>
-    <string name="status_save">حفظ</string>
-    <string name="status_saving">بيتحفظ…</string>
-    <string name="status_saved">اتحفظ في Download/FileDownloader</string>
-    <string name="status_save_failed">مش قادر أحفظ الملف</string>
     <string name="search_tab_all">الكل</string>
     <string name="search_tab_google">Google</string>
     <string name="search_tab_tiktok">TikTok</string>
@@ -164,10 +149,12 @@
     <string name="search_no_results">مفيش نتايج للكلمة دي</string>
     <string name="search_error">البحث مش راضي يشتغل دلوقتي</string>
     <string name="search_more">مزيد من النتايج</string>
-    <string name="search_open_site">افتح بحث الموقع</string>
-    <string name="search_site_unavailable">البحث على %1$s مش متاح جوه التطبيق من غير تسجيل دخول، فمش هعرض نتايج مش حقيقية. تقدر تفتح بحث الموقع وتجيب اللينك وتلصقه هنا.</string>
     <string name="search_duration_unknown">—</string>
     <string name="player_preparing">بجهّز المعاينة…</string>
     <string name="player_preview_unavailable">المعاينة مش متاحة للرابط ده</string>
     <string name="btn_preview">معاينة</string>
+    <string name="web_login_note">سجّل دخولك مرة واحدة من هنا. التطبيق بيفتكر الجلسة على الجهاز، ومش بيحفظ الباسورد بتاعك ولا بيقراه.</string>
+    <string name="web_download_page">تحميل الصفحة اللي فاتحة</string>
+    <string name="web_logout">خروج</string>
+    <string name="web_logout_confirm">هيتمسح تسجيل الدخول بتاع المواقع من على الجهاز. تكمل؟</string>
 </resources>

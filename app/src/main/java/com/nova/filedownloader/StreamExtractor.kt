@@ -65,7 +65,7 @@ object StreamExtractor {
         ): Boolean = size > 8
     }
 
-    private const val CACHE_TTL_MS = 5 * 60 * 1000L
+    private const val CACHE_TTL_MS = 30 * 60 * 1000L
 
     private fun ensureReady(context: Context) {
         if (ready) return
@@ -197,14 +197,14 @@ object StreamExtractor {
         }
 
         val info: VideoInfo = try {
-            val request = YoutubeDLRequest(pageUrl)
-            request.addOption("--no-playlist")
-            request.addOption("--no-warnings")
-            request.addOption("--socket-timeout", "10")
-            request.addOption("--retries", "1")
-            YoutubeDL.getInstance().getInfo(request)
+            YoutubeDL.getInstance().getInfo(fastInfoRequest(pageUrl))
         } catch (e: Exception) {
-            throw ExtractionException(shortMessage(e))
+            // the shortcut can break on some videos: retry once with the plain request
+            try {
+                YoutubeDL.getInstance().getInfo(plainInfoRequest(pageUrl))
+            } catch (e2: Exception) {
+                throw ExtractionException(shortMessage(e2))
+            }
         }
 
         val formats: List<VideoFormat> = info.formats ?: arrayListOf()
@@ -301,6 +301,31 @@ object StreamExtractor {
             cache[pageUrl] = CachedResult(result, System.currentTimeMillis())
         }
         return result
+    }
+
+    /**
+     * Listing formats needs a real resolve, but two yt-dlp shortcuts cut the
+     * slow part: skip the watch webpage and player config fetches, and skip the
+     * extra format-availability check.
+     */
+    private fun fastInfoRequest(pageUrl: String): YoutubeDLRequest {
+        val request = YoutubeDLRequest(pageUrl)
+        request.addOption("--no-playlist")
+        request.addOption("--no-warnings")
+        request.addOption("--socket-timeout", "8")
+        request.addOption("--retries", "1")
+        request.addOption("--no-check-formats")
+        request.addOption("--extractor-args", "youtube:player_skip=webpage,configs")
+        return request
+    }
+
+    private fun plainInfoRequest(pageUrl: String): YoutubeDLRequest {
+        val request = YoutubeDLRequest(pageUrl)
+        request.addOption("--no-playlist")
+        request.addOption("--no-warnings")
+        request.addOption("--socket-timeout", "10")
+        request.addOption("--retries", "1")
+        return request
     }
 
     /** One entry per height; a single file with sound wins over a stream that needs merging. */

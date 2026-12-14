@@ -62,13 +62,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             getString(R.string.row_large_value)
         ) { showLargeFiles() }
 
-        row(
-            container,
-            R.drawable.ic_chat,
-            getString(R.string.row_whatsapp),
-            getString(R.string.row_whatsapp_value)
-        ) { (activity as? MainActivity)?.openStatuses() }
-
         header(container, getString(R.string.group_clean))
         row(
             container,

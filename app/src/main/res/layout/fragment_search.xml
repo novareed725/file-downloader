@@ -292,13 +292,6 @@
                 android:text="@string/search_more"
                 android:visibility="gone" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnOpenSiteSearch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:text="@string/search_open_site"
-                android:visibility="gone" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>
