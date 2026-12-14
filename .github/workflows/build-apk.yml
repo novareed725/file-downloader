@@ -27,7 +27,23 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/downloader-release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/downloader-release.jks" >> "$GITHUB_ENV"
+            echo "using the stable downloader signing key"
+          else
+            echo "no signing secret found; this build will use the throwaway debug key"
+          fi
+
       - name: Build debug APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set +e
           for attempt in 1 2 3; do
@@ -48,6 +64,8 @@ jobs:
         run: |
           ls -l app/build/outputs/apk/debug/
           sha256sum app/build/outputs/apk/debug/*.apk
+          echo "=== signer certificate"
+          keytool -printcert -jarfile app/build/outputs/apk/debug/app-debug.apk | grep -E 'Owner|SHA256' || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

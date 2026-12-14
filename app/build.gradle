@@ -35,8 +35,29 @@ android {
         }
     }
 
+    signingConfigs {
+        // Set by the workflow from repository secrets. When the keystore is not
+        // present (a local build), Gradle keeps its default debug signing.
+        stable {
+            if (System.getenv("KEYSTORE_FILE") != null) {
+                storeFile file(System.getenv("KEYSTORE_FILE"))
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (System.getenv("KEYSTORE_FILE") != null) {
+                signingConfig signingConfigs.stable
+            }
+        }
         release {
+            if (System.getenv("KEYSTORE_FILE") != null) {
+                signingConfig signingConfigs.stable
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
