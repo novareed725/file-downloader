@@ -76,6 +76,8 @@ jobs:
           retention-days: 90
 
       - name: Publish release with the APK
+        # branch builds only verify; only main publishes
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
