@@ -30,14 +30,23 @@ jobs:
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_BACKUP_PASSPHRASE: ${{ secrets.KEYSTORE_BACKUP_PASSPHRASE }}
         run: |
+          KEY="$RUNNER_TEMP/downloader-release.jks"
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/downloader-release.jks"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/downloader-release.jks" >> "$GITHUB_ENV"
-            echo "using the stable downloader signing key"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEY"
+            echo "restored the signing key from the KEYSTORE_BASE64 secret"
+          elif [ -n "$KEYSTORE_BACKUP_PASSPHRASE" ] && [ -f signing/downloader-release.jks.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+              -in signing/downloader-release.jks.enc -out "$KEY" \
+              -pass pass:"$KEYSTORE_BACKUP_PASSPHRASE"
+            echo "restored the signing key from the encrypted repo backup"
           else
-            echo "no signing secret found; this build will use the throwaway debug key"
+            echo "no signing key available; this build would use a throwaway debug key"
+            exit 1
           fi
+          echo "KEYSTORE_FILE=$KEY" >> "$GITHUB_ENV"
+          echo "KEYSTORE_SHA256=$(sha256sum "$KEY" | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
       - name: Build debug APK
         env:
